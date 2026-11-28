@@ -12,3 +12,7 @@ nameReference:
   fieldSpecs:
   - path: spec/valuesFrom/name
     kind: HelmRelease
+  # The server pod annotation in release.yaml that restarts it when
+  # helm_secrets.yaml changes.
+  - path: spec/values/server/podAnnotations/helm-secrets-version
+    kind: HelmRelease

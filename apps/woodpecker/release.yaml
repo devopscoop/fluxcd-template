@@ -10,6 +10,19 @@ spec:
       name: woodpecker-values
     - kind: Secret
       name: woodpecker-secrets
+  # Restart the server whenever helm_secrets.yaml changes. The server reads
+  # those secrets (GitLab OAuth, gRPC signing) through envFrom, and a
+  # changed Secret alone doesn't roll the pod, so it would keep running on
+  # the old values until something else restarted it. The value here is
+  # rewritten by kustomize (kustomizeconfig.yaml) to the generated Secret's
+  # content-hashed name, woodpecker-secrets-<hash>, so any change to the
+  # secrets changes the pod template. Inline values, not values.yaml:
+  # values.yaml goes through a ConfigMap kustomize can't rewrite into.
+  # Flux merges these over valuesFrom.
+  values:
+    server:
+      podAnnotations:
+        helm-secrets-version: woodpecker-secrets
   chartRef:
     kind: OCIRepository
     name: woodpecker-ci-woodpecker

@@ -1,0 +1,35 @@
+# For scratch volumes whose PVCs are created and deleted by software, such as
+# Woodpecker's per-pipeline workspaces (apps/woodpecker/values.yaml,
+# WOODPECKER_BACKEND_K8S_STORAGE_CLASS, in its longhorn marker block). Every other class here retains its
+# volumes, which is right for data but would leave one Released volume per
+# pipeline run behind. This one deletes the volume with its PVC, so never
+# use it for anything you'd want back.
+#
+# One replica: the data is rebuilt by re-running whatever created it, so
+# Longhorn replication would only cost disk and write latency. Still
+# encrypted like the rest — a workspace holds checkouts and build secrets.
+# https://longhorn.io/docs/1.10.1/advanced-resources/security/volume-encryption/
+kind: StorageClass
+apiVersion: storage.k8s.io/v1
+metadata:
+  annotations:
+    # reclaimPolicy is immutable; let Flux delete+recreate when it changes.
+    kustomize.toolkit.fluxcd.io/force: "enabled"
+  name: longhorn-ephemeral
+provisioner: driver.longhorn.io
+allowVolumeExpansion: true
+reclaimPolicy: Delete
+parameters:
+  numberOfReplicas: "1"
+  staleReplicaTimeout: "2880" # 48 hours in minutes
+  fromBackup: ""
+  encrypted: "true"
+  # global secret that contains the encryption key that will be used for all volumes
+  csi.storage.k8s.io/provisioner-secret-name: "longhorn-crypto"
+  csi.storage.k8s.io/provisioner-secret-namespace: "longhorn-system"
+  csi.storage.k8s.io/node-publish-secret-name: "longhorn-crypto"
+  csi.storage.k8s.io/node-publish-secret-namespace: "longhorn-system"
+  csi.storage.k8s.io/node-stage-secret-name: "longhorn-crypto"
+  csi.storage.k8s.io/node-stage-secret-namespace: "longhorn-system"
+  csi.storage.k8s.io/node-expand-secret-name: "longhorn-crypto"
+  csi.storage.k8s.io/node-expand-secret-namespace: "longhorn-system"
