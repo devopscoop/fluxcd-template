@@ -20,6 +20,24 @@ policy: sync
 extraArgs:
   enable-legacy-annotation-prefix: true
 
+  # Skip anything labelled `external-dns: ignore`. Nothing carries the label
+  # unless the opt-in apps/eg-cloudflare is deployed, so by default these two
+  # filters match everything.
+  #
+  # gateway-label-filter is the one that matters for security. external-dns
+  # publishes a record for every parent Gateway of a route, and the
+  # eg-cloudflare Gateway's address must never appear in DNS (only a Proxied
+  # Cloudflare record may point at it). The Gateway carries the label, so a
+  # route attached to it and to eg-public gets a record for eg-public alone.
+  #
+  # label-filter does the same for the route itself, and for Services and
+  # Ingresses. Put the label on an HTTPRoute whose record you manage by hand:
+  # one served through Cloudflare, where the record is flipped between
+  # Proxied and DNS only during a failover and external-dns must not put it
+  # back. See apps/eg-cloudflare/README.md.
+  gateway-label-filter: external-dns!=ignore
+  label-filter: external-dns!=ignore
+
 # If we have multiple k8s clusters writing to the same DNS zone, each external-dns needs a way to identify the records it owns. And since we can only have one external-dns provider per cluster, the setting this to the cluster name seems reasonable.
 txtOwnerId: project1-dev
 

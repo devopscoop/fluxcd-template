@@ -14,6 +14,8 @@ A single `coraza` `EnvoyExtensionPolicy` (`envoyextensionpolicy.yaml`) attaches 
 
 `eg-private` fronts internal, VPN-only ops services (grafana, prometheus, ...) — the most false-positive-prone surface (dashboard JSON, query strings). Since it now fails closed like `eg-public`, a wasm-filter failure will 5xx those ops UIs too, so watch the logs after enabling and add per-rule/per-host exclusions as needed. To instead keep the ops UIs up on a WAF failure, split `eg-private` into its own policy with `failOpen: true`.
 
+The opt-in `eg-cloudflare` Gateway (`apps/eg-cloudflare`) is a third target, in a marker block that ships commented out. It serves the same hosts as `eg-public`, so enable the block with `./toggle_blocks.sh --enable eg-cloudflare` when you deploy that app; otherwise traffic that arrives through Cloudflare skips the WAF.
+
 ## Enabling
 
 Requires `eg` and `eg-custom-resources` (the flux Kustomization has a `dependsOn` on the latter). Enable it the same way as any other app:

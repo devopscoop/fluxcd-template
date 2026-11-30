@@ -1,0 +1,72 @@
+# eg-cloudflare's gateway-level BackendTrafficPolicy: the same connect-failure
+# retry and the same per-client rate limit as eg-public, with the same
+# numbers, because it serves the same hosts to the same clients. The rationale
+# for both, and how the limiter counts, is in backendtrafficpolicy-public.yaml
+# in apps/eg-custom-resources. Change the limits in both files together, or a
+# failover changes who gets throttled.
+#
+# The limiter keys on the client address Envoy resolves from Cloudflare's
+# X-Forwarded-For (clienttrafficpolicy.yaml). If that detection breaks, every
+# client behind one Cloudflare edge shares a counter.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: eg-cloudflare
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: eg-cloudflare
+  retry:
+    numRetries: 2
+    retryOn:
+      triggers:
+        - connect-failure
+        - refused-stream
+  rateLimit:
+    local:
+      rules:
+        - clientSelectors:
+            - sourceCIDR:
+                type: Distinct
+                value: 0.0.0.0/0
+              path:
+                type: Exact
+                value: /healthz
+                invert: true
+          limit:
+            requests: 250
+            unit: Second
+        - clientSelectors:
+            - sourceCIDR:
+                type: Distinct
+                value: "::/0"
+              path:
+                type: Exact
+                value: /healthz
+                invert: true
+          limit:
+            requests: 250
+            unit: Second
+        - clientSelectors:
+            - sourceCIDR:
+                type: Distinct
+                value: 0.0.0.0/0
+              path:
+                type: Exact
+                value: /healthz
+                invert: true
+          limit:
+            requests: 1000
+            unit: Minute
+        - clientSelectors:
+            - sourceCIDR:
+                type: Distinct
+                value: "::/0"
+              path:
+                type: Exact
+                value: /healthz
+                invert: true
+          limit:
+            requests: 1000
+            unit: Minute

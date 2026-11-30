@@ -1,0 +1,41 @@
+# Alert rules for the eg-cloudflare Gateway. Its Envoy fleet needs no scrape
+# or dashboard of its own: the envoy-proxy VMPodScrape in apps/eg/vm.yaml
+# selects every Envoy Gateway fleet and labels each series with its Gateway,
+# so the Envoy and coraza rules and dashboards already cover this one under
+# gateway="eg-cloudflare".
+#
+# The one thing they can't see is the client certificate Cloudflare presents
+# (origin-pull-certs.yaml). It is rotated by hand, and cert-manager's own
+# CertManagerCertExpirySoon stays silent for it by design: that rule fires
+# when a renewal is overdue, and this certificate's renewal isn't due until a
+# day before it expires. No upstream rule fits, so this one is written here.
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata:
+  name: eg-cloudflare
+spec:
+  groups:
+    - name: eg-cloudflare
+      rules:
+        # 30 days is the time to schedule a hand rotation without it being
+        # urgent. It resolves when the Certificate is re-issued, so finish
+        # the upload to Cloudflare in the same sitting.
+        - alert: EgCloudflareOriginPullCertExpiring
+          annotations:
+            summary: The Cloudflare origin-pull client certificate needs rotating by hand.
+            description: >-
+              Certificate {{ $labels.exported_namespace }}/{{ $labels.name
+              }} expires in {{ humanizeDuration $value }}. Cloudflare
+              presents this certificate to the eg-cloudflare Gateway, and
+              cert-manager can't upload a new one. When it expires, every
+              host served through Cloudflare fails with a 525. Rotate it:
+              apps/eg-cloudflare/README.md, "Rotating the client
+              certificate".
+          expr: |-
+            avg by (exported_namespace, name) (
+              certmanager_certificate_expiration_timestamp_seconds{name="eg-cloudflare-origin-pull-client"}
+              - time()
+            ) < 30 * 86400
+          for: 1h
+          labels:
+            severity: warning

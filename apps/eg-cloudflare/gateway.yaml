@@ -1,0 +1,62 @@
+# The Gateway Cloudflare uses as its origin. It serves the same hostnames and
+# backends as eg-public (gateway-public.yaml in apps/eg-custom-resources), on
+# its own Envoy fleet and its own load balancer, and accepts connections only
+# from Cloudflare: see envoyproxy.yaml (source ranges) and
+# clienttrafficpolicy.yaml (client certificate). README.md has the whole
+# design and the rollout order.
+#
+# A host is served through Cloudflare by listing BOTH Gateways as parents of
+# its HTTPRoute (snippet in README.md), so eg-public can take over when the
+# record is switched to DNS only.
+#
+# The `external-dns: ignore` label keeps this Gateway's address out of DNS.
+# external-dns publishes a record for every parent Gateway of a route, which
+# would put this load balancer's hostname in a public record; the
+# gateway-label-filter in apps/external-dns/values.yaml skips Gateways
+# carrying this label. The address is only useful to Cloudflare, and only a
+# Proxied record (which doesn't reveal its target) may point at it.
+#
+# TLS is one wildcard listener with its own certificate, for the same reasons
+# as the other two Gateways (gateway-private.yaml in apps/eg-custom-resources).
+# The secret is not shared with eg-public's: two cert-manager Certificates
+# would fight over it. Cloudflare validates this certificate when the zone's
+# SSL/TLS mode is Full (strict), which is the mode to use. Hostnames outside
+# the wildcard (a second domain, or a name more than one label deep) need
+# their own listener here AND on eg-public.
+#
+# The port-80 listener exists for the load-balancer health check
+# (httproute-healthz.yaml) and the HTTPS redirect (httproute-redirect.yaml).
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+  labels:
+    external-dns: ignore
+  name: eg-cloudflare
+spec:
+  gatewayClassName: eg
+  infrastructure:
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: eg-cloudflare
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: https
+      hostname: "*.project1-dev.devops.coop"
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: eg-cloudflare-wildcard-tls
+      allowedRoutes:
+        namespaces:
+          from: All

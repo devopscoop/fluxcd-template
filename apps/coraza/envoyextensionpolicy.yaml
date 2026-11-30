@@ -30,6 +30,14 @@ spec:
     - group: gateway.networking.k8s.io
       kind: Gateway
       name: eg-private
+    # The opt-in Cloudflare origin Gateway (apps/eg-cloudflare) serves the
+    # same hosts as eg-public, so it gets the same WAF. Enable this block by
+    # hand together with that app; see its README.
+# >>> eg-cloudflare
+#     - group: gateway.networking.k8s.io
+#       kind: Gateway
+#       name: eg-cloudflare
+# <<< eg-cloudflare
   wasm:
     - name: coraza
       # failOpen false = if the wasm module fails to load or crashes, Envoy

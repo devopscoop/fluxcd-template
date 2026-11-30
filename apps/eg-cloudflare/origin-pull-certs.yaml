@@ -1,0 +1,78 @@
+# The private PKI behind Authenticated Origin Pulls on eg-cloudflare
+# (clienttrafficpolicy.yaml): a CA that exists only in this cluster, and one
+# client certificate signed by it. The client certificate and its key are
+# uploaded to Cloudflare by hand (README.md), and Cloudflare presents it on
+# every connection to this Gateway. Envoy trusts the CA and nothing else, so
+# Cloudflare's own shared origin-pull certificate, which any Cloudflare
+# customer can make Cloudflare present, is rejected.
+#
+# Two settings are deliberate.
+#
+# - The CA's key never rotates (rotationPolicy: Never). cert-manager renews
+#   the CA certificate on its own schedule, and with a new key every client
+#   certificate signed by the old one would stop validating the moment the
+#   Secret changed. Same key, same subject: the renewed CA still validates
+#   the certificate Cloudflare holds.
+#
+# - The client certificate renews only one day before it expires
+#   (renewBefore: 24h), so in practice a person renews it, not cert-manager.
+#   Cloudflare keeps presenting whatever was last uploaded, and nothing in the
+#   cluster can see what that is; an automatic renewal would leave the
+#   cluster holding a fresh certificate while Cloudflare's copy ran out. The
+#   EgCloudflareOriginPullCertExpiring alert (vm.yaml) pages 30 days ahead
+#   and README.md has the rotation steps. An old and a new client certificate
+#   are both valid until the old one expires, so rotation has no cutover.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: eg-cloudflare-origin-pull-selfsigned
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: eg-cloudflare-origin-pull-ca
+spec:
+  isCA: true
+  commonName: eg-cloudflare origin pull CA
+  secretName: eg-cloudflare-origin-pull-ca # pragma: allowlist secret — the Secret's name, not a value
+  duration: 87600h  # 10 years
+  privateKey:
+    algorithm: RSA
+    size: 4096
+    rotationPolicy: Never
+  issuerRef:
+    group: cert-manager.io
+    kind: Issuer
+    name: eg-cloudflare-origin-pull-selfsigned
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: eg-cloudflare-origin-pull-ca
+spec:
+  ca:
+    secretName: eg-cloudflare-origin-pull-ca # pragma: allowlist secret — the Secret's name, not a value
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: eg-cloudflare-origin-pull-client
+spec:
+  commonName: project1-dev.devops.coop
+  secretName: eg-cloudflare-origin-pull-client # pragma: allowlist secret — the Secret's name, not a value
+  duration: 8760h  # 1 year
+  renewBefore: 24h
+  privateKey:
+    algorithm: RSA
+    size: 2048
+    rotationPolicy: Always
+  usages:
+    - digital signature
+    - key encipherment
+    - client auth
+  issuerRef:
+    group: cert-manager.io
+    kind: Issuer
+    name: eg-cloudflare-origin-pull-ca
