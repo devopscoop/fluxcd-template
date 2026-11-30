@@ -23,7 +23,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' "https://$HOST/"
 
 | Status | Meaning | Check before failing over |
 | -- | -- | -- |
-| 525, 526 on every request | The TLS handshake with the origin fails | Did the origin-pull client certificate expire or get replaced (`EgCloudflareOriginPullCertExpiring`)? Did the Gateway's certificate expire? Both are fixed at the origin; fail over meanwhile. |
+| 525, 526 on every request | The TLS handshake with the origin fails | Did the `eg-cloudflare` Gateway's certificate expire or fail to issue? That is fixed at the origin; fail over meanwhile. |
 | 522 on some requests | Cloudflare can't connect from some of its ranges | Is Cloudflare's address list current (`apps/eg-cloudflare/README.md`)? |
 | 520, 522, 523 from some locations only | Cloudflare's path to the origin is broken in places | Nothing to fix on our side. Fail over. |
 

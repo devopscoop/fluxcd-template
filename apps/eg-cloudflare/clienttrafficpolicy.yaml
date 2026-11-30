@@ -20,25 +20,6 @@ spec:
   connection:
     bufferLimit: 256Ki
 
-  # Authenticated Origin Pulls: Envoy completes a TLS handshake only with a
-  # client certificate signed by this cluster's own origin-pull CA
-  # (origin-pull-certs.yaml). The source ranges in envoyproxy.yaml only prove
-  # a connection comes from Cloudflare, and every Cloudflare customer shares
-  # those addresses; the certificate proves it comes from OUR zone, because
-  # the only copy of the client certificate outside this cluster is the one
-  # uploaded to that zone.
-  #
-  # Envoy Gateway applies this to the HTTPS listener only. The port-80
-  # listener has no TLS, so health checks and the redirect are unaffected.
-  # Until the client certificate is uploaded and Authenticated Origin Pulls is
-  # switched on in Cloudflare, every proxied request to this Gateway fails
-  # with a Cloudflare 525 or 526: follow the order in README.md.
-  tls:
-    clientValidation:
-      caCertificateRefs:
-        - kind: Secret
-          name: eg-cloudflare-origin-pull-ca
-
   # The same client-IP detection as eg-public, and on this Gateway it does
   # all the work: every connection arrives from a Cloudflare edge, and the
   # real client is the address Cloudflare appended to X-Forwarded-For. Coraza,

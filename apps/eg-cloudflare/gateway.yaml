@@ -1,9 +1,8 @@
 # The Gateway Cloudflare uses as its origin. It serves the same hostnames and
 # backends as eg-public (gateway-public.yaml in apps/eg-custom-resources), on
 # its own Envoy fleet and its own load balancer, and accepts connections only
-# from Cloudflare: see envoyproxy.yaml (source ranges) and
-# clienttrafficpolicy.yaml (client certificate). README.md has the whole
-# design and the rollout order.
+# from Cloudflare's addresses: see the source ranges in envoyproxy.yaml.
+# README.md has the whole design and the rollout order.
 #
 # A host is served through Cloudflare by listing BOTH Gateways as parents of
 # its HTTPRoute (snippet in README.md), so eg-public can take over when the

@@ -13,5 +13,3 @@ resources:
   - httproute-healthz.yaml
   - clienttrafficpolicy.yaml
   - backendtrafficpolicy.yaml
-  - origin-pull-certs.yaml
-  - vm.yaml

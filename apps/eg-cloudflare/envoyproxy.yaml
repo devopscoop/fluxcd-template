@@ -26,7 +26,10 @@
 #    (service.beta.kubernetes.io/aws-load-balancer-security-group-prefix-lists).
 #
 # 2. The load balancer's address is a secret. Nothing but a Proxied Cloudflare
-#    record may point at it; see gateway.yaml and README.md.
+#    record may point at it; see gateway.yaml and README.md. The source ranges
+#    admit every Cloudflare customer, not only this zone, so the secret
+#    address is what stops someone else's Cloudflare zone from using this
+#    Gateway as its origin (README.md, "What keeps everyone else out").
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: EnvoyProxy
 metadata:

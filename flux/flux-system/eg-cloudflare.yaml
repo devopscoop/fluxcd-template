@@ -8,11 +8,8 @@ spec:
     # The GatewayClass and the shared eg-healthz HTTPRouteFilter; it depends
     # on eg in turn, for the Envoy Gateway CRDs.
     - name: eg-custom-resources
-    # The letsencrypt ClusterIssuer the Gateway's certificate comes from; it
-    # depends on cert-manager in turn, for the origin-pull Issuers and
-    # Certificates.
+    # The letsencrypt ClusterIssuer the Gateway's certificate comes from.
     - name: cert-manager-custom-resources
-    - name: victoria-metrics-crds # CRDs for vm.yaml's rule object
   interval: 10m0s
   sourceRef:
     kind: GitRepository
