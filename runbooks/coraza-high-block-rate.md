@@ -12,7 +12,7 @@ Coraza is a wasm filter inside the Envoy proxy pods in `envoy-gateway-system`, s
 
 ## 1. Collect the logs
 
-Set `GW` to the alert's `gateway` label (`eg-public` or `eg-private`):
+Set `GW` to the alert's `gateway` label (`eg-public`, `eg-private`, or `eg-cloudflare`):
 
 ```shell
 GW=eg-public

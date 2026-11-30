@@ -57,9 +57,12 @@ spec:
   # The list is pinned (fetched 2026-11-09). Check it against upstream with
   #   diff <({ curl -s https://www.cloudflare.com/ips-v4; echo; curl -s https://www.cloudflare.com/ips-v6; echo; }) \
   #     <(yq '.spec.clientIPDetection.xForwardedFor.trustedCIDRs[]' clienttrafficpolicy-public.yaml)
-  # and keep clienttrafficpolicy-private.yaml's copy identical. A stale list
-  # fails safe: Envoy takes an edge missing from it as the client, so proxied
-  # users behind that edge share one address, but nobody can spoof theirs.
+  # and keep clienttrafficpolicy-private.yaml's copy identical, along with the
+  # two in the opt-in apps/eg-cloudflare (clienttrafficpolicy.yaml and
+  # envoyproxy.yaml). A stale list fails safe here: Envoy takes an edge
+  # missing from it as the client, so proxied users behind that edge share
+  # one address, but nobody can spoof theirs. It does not fail safe in
+  # apps/eg-cloudflare/envoyproxy.yaml, where the same list is a firewall.
   clientIPDetection:
     xForwardedFor:
       trustedCIDRs:

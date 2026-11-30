@@ -1,0 +1,65 @@
+# A standby Gateway for DDoS. In normal operation hosts are DNS only and
+# served by eg-public (gateway-public.yaml in apps/eg-custom-resources); this
+# Gateway serves the same hostnames and backends on its own Envoy fleet and
+# its own load balancer, accepts connections only from Cloudflare's addresses
+# (the source ranges in envoyproxy.yaml), and carries no user traffic until
+# an attack. Then the hosts' records are switched to Proxied, pointing here,
+# and eg-public is closed. README.md has the whole design;
+# runbooks/ddos-switch-to-cloudflare.md has the switch.
+#
+# A host is made ready by listing BOTH Gateways as parents of its HTTPRoute
+# (snippet in README.md). Nothing uses this path between attacks, so drill
+# the switch now and then to know it still works.
+#
+# The `external-dns: ignore` label keeps this Gateway's address out of DNS.
+# external-dns publishes a record for every parent Gateway of a route, which
+# would put this load balancer's hostname in a public record; the
+# gateway-label-filter in apps/external-dns/values.yaml skips Gateways
+# carrying this label. The address is only useful to Cloudflare, and only a
+# Proxied record (which doesn't reveal its target) may point at it.
+#
+# TLS is one wildcard listener with its own certificate, for the same reasons
+# as the other two Gateways (gateway-private.yaml in apps/eg-custom-resources).
+# The secret is not shared with eg-public's: two cert-manager Certificates
+# would fight over it. cert-manager keeps it renewed while the Gateway is
+# idle, so it is valid on the day it is needed. Cloudflare validates it when
+# the zone's SSL/TLS mode is Full (strict), which is the mode to use. Hostnames outside
+# the wildcard (a second domain, or a name more than one label deep) need
+# their own listener here AND on eg-public.
+#
+# The port-80 listener exists for the load-balancer health check
+# (httproute-healthz.yaml) and the HTTPS redirect (httproute-redirect.yaml).
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+  labels:
+    external-dns: ignore
+  name: eg-cloudflare
+spec:
+  gatewayClassName: eg
+  infrastructure:
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: eg-cloudflare
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: https
+      hostname: "*.project1-dev.devops.coop"
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: eg-cloudflare-wildcard-tls
+      allowedRoutes:
+        namespaces:
+          from: All
