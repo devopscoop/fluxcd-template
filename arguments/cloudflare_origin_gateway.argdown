@@ -1,13 +1,13 @@
 ===
 title: "Cloudflare in front of the public Gateway"
-subTitle: First-principles comparison map for how internet-facing hosts reach the cluster, organized by decision criterion — proxied through Cloudflare to the one public Gateway, DNS only with a plan to add Cloudflare under attack, or two Gateways with a Cloudflare-only origin beside the direct one, which this template ships as the opt-in apps/eg-cloudflare
+subTitle: First-principles comparison map for how internet-facing hosts reach the cluster, organized by decision criterion — always proxied through Cloudflare, DNS only with a plan to build a Cloudflare-only origin under attack, or DNS only with that origin already running as a standby, which this template ships as the opt-in apps/eg-cloudflare
 author: Claude and 3uzbcqje
 date: 2026-11-30
 color:
   tagColors:
     proxied: "#2166ac"
     direct: "#e08214"
-    two: "#35978f"
+    standby: "#35978f"
     context: "#756bb1"
 ===
 
@@ -15,80 +15,86 @@ color:
 
 How should user-facing hosts on eg-public be exposed to the internet? The question came out of an incident: Cloudflare could not reach the origin from some of its data centers, proxied hosts returned 522 and 525 in those regions for hours, and the fix was to switch their records to DNS only. That left the hosts with no DDoS protection and the origin's address public. Each criterion below collects what the options have to say; the context section names the conditions that swing the verdict. Node color marks which option an argument serves.
 
-[Proxied, one Gateway]: Keep one public Gateway and switch the records back to Proxied. Cloudflare sits in front of everything, and the answer to another Cloudflare failure is the flip to DNS only that already worked once. #proxied
+[Always proxied]: Keep the records Proxied. Cloudflare sits in front of everything every day, and the answer to another Cloudflare failure is the flip to DNS only that already worked once. #proxied
 
-[DNS only, break glass]: Leave the records DNS only. Under attack, deploy a new Cloudflare-only Gateway, switch the records to Proxied pointing at it, and retire the old load balancer. #direct
+[DNS only, build under attack]: Leave the records DNS only. Under attack, deploy a new Cloudflare-only Gateway, switch the records to Proxied pointing at it, and close the old load balancer. #direct
 
-[Two Gateways]: Run a second public Gateway, eg-cloudflare, that serves the same hostnames and backends as eg-public but accepts only Cloudflare. Records are Proxied to it in normal operation; eg-public keeps serving the same hosts directly, so either failover is one record edit. #two
+[DNS only, standby ready]: Leave the records DNS only on eg-public, and keep a second Gateway, eg-cloudflare, running beside it: same hostnames and backends, reachable only from Cloudflare, idle. Under attack, switch the records to Proxied pointing at it and close eg-public. #standby
 
 
-# Surviving a Cloudflare failure
+# Day-to-day availability
 
-<The direct path is already there>: With both Gateways serving the same hosts, taking Cloudflare out of the path is one DNS edit that lands within the record's 300-second TTL, to a Gateway that was serving those hosts all along, with its certificates issued and its routes attached. #two
-  +> [Two Gateways]
+<No Cloudflare, no Cloudflare failure>: A DNS only host depends on nothing but DNS and the load balancer, so the failure that caused the incident cannot recur in normal operation. It can only happen during an attack, when the alternative is being down anyway. #standby
+  +> [DNS only, standby ready]
+  +> [DNS only, build under attack]
+  -> [Always proxied]
 
-<The flip worked with one Gateway too>: The incident was resolved by exactly this edit against the single public Gateway, so the second Gateway adds nothing to this failover. #proxied
-  +> [Proxied, one Gateway]
-  - <Only because the origin was open>: The flip to DNS only works when the origin accepts direct traffic. An origin locked to Cloudflare, which is what makes proxying worth anything (see <Proxying an open origin protects nothing>), cannot take the flip without first being opened under pressure. #two
-
-<No Cloudflare, no Cloudflare failure>: A DNS only host depends on nothing but DNS and the load balancer, so the failure that caused the incident cannot recur. #direct
-  +> [DNS only, break glass]
+<The flip is quick and proven>: The incident was resolved by one DNS edit, and with multi-location monitoring a repeat would be caught in minutes, so the dependency costs little. #proxied
+  +> [Always proxied]
+  - <It was hours, and regional>: The failure affected some regions only, which is why it took hours to recognize. Monitoring shortens that; it does not remove the outage. #standby
 
 
 # Surviving a DDoS
 
-<Proxying an open origin protects nothing>: Cloudflare shields only the traffic that goes through it. An origin whose address is known, and after a spell of DNS only it is in DNS history for good, can be flooded directly while the proxied record looks fine. Protection needs an origin that only Cloudflare can reach. #two
-  -> [Proxied, one Gateway]
-  +> [Two Gateways]
+<Proxying is always on>: An always-proxied host is protected from the first packet, with nobody awake. Both DNS only options start protecting when a person notices and switches, plus the record's TTL. #proxied
+  +> [Always proxied]
+  -> [DNS only, standby ready]
+  - <Only with a closed origin>: Cloudflare shields only the traffic that goes through it. The origin's address is in DNS history for good after a spell of DNS only, so an open origin can be flooded directly while the proxied record looks fine. Always-on protection needs an origin that only Cloudflare can reach, and such an origin cannot take the flip to DNS only that <The flip is quick and proven> relies on. #standby
 
-<A break-glass plan is built during the attack>: Provisioning a load balancer, issuing certificates and restricting its firewall takes many minutes on a good day, and this plan runs on the worst one, by whoever is on call, against steps last exercised in a drill. #two
-  -> [DNS only, break glass]
-  - <Shield covers the volumetric layer>: On AWS the load balancer gets network-layer DDoS protection for free, so only application-layer floods need the plan, and Envoy's rate limit takes the edge off those. #direct
-    - <Application-layer floods are the common case>: A per-client rate limit does little against a flood from many addresses, and it is the Envoy pods that absorb it. #two
+<Building under attack is slow>: Provisioning a load balancer, issuing certificates and restricting its firewall takes many minutes on a good day, and that plan runs on the worst one, by whoever is on call, against steps last exercised in a drill. #standby
+  -> [DNS only, build under attack]
+  +> [DNS only, standby ready]
 
-<A separate fleet isolates the flood>: eg-cloudflare has its own Envoy pods and load balancer, so a flood on eg-public cannot starve the traffic arriving through Cloudflare, and eg-public can be closed to the internet without touching proxied hosts. A second load balancer on the same pods would cost less and share the first one's fate. #two
-  +> [Two Gateways]
+<The switch is one edit>: With the standby running, its certificate issued and the routes attached to both Gateways, the response is a DNS record edit and one line to close eg-public. #standby
+  +> [DNS only, standby ready]
 
-<Direct-only hosts are still exposed>: Anything that stays DNS only on eg-public, an API whose clients cannot go through Cloudflare for instance, goes down when eg-public is locked. The second Gateway protects only what is moved behind it. #direct
-  -> [Two Gateways]
+<A separate fleet isolates the flood>: eg-cloudflare has its own Envoy pods and load balancer, so a flood on eg-public cannot starve the traffic arriving through Cloudflare, and eg-public can be closed without touching switched hosts. A second load balancer on the same pods would cost less and share the first one's fate. #standby
+  +> [DNS only, standby ready]
+
+<A standby that is never used rots>: An idle path fails silently: a certificate that stopped renewing, a stale Cloudflare address list, a route nobody attached. It is discovered during the attack. #direct
+  -> [DNS only, standby ready]
+  - <The canary uses it every day>: One host is always served through Cloudflare on the standby and monitored, which exercises the edge, the firewall, the certificate and the filter chain. It does not prove each app's route, which is what a drill is for. #standby
+
+<Direct-only hosts are still exposed>: Anything attached to eg-public alone goes down when it is closed. The standby protects only what was prepared for it. #direct
+  -> [DNS only, standby ready]
 
 
-# Keeping the origin private
+# Keeping the standby private
 
-<Two locks, both cheap>: The Cloudflare-only origin is closed by an unpublished address and a firewall limited to Cloudflare's ranges. Neither needs upkeep beyond the address list, and a flood from outside Cloudflare is dropped at the load balancer. #two
-  +> [Two Gateways]
+<Two locks, both cheap>: The Cloudflare-only origin is closed by an unpublished address and a firewall limited to Cloudflare's ranges. Neither needs upkeep beyond the address list, and a flood from outside Cloudflare is dropped at the load balancer. #standby
+  +> [DNS only, standby ready]
 
-<The firewall admits every Cloudflare customer>: Cloudflare's ranges are shared, so anyone who learns the address can reach the origin through their own Cloudflare zone, skipping this zone's rules. Only a client certificate held by this zone alone (Authenticated Origin Pulls with a private CA) closes that, and Cloudflare cannot renew such a certificate itself: someone has to rotate it by hand, and a missed rotation takes every proxied host down. #direct
+<The firewall admits every Cloudflare customer>: Cloudflare's ranges are shared, so anyone who learns the address can reach the origin through their own Cloudflare zone, skipping this zone's rules. Only a client certificate held by this zone alone (Authenticated Origin Pulls with a private CA) closes that, and Cloudflare cannot renew such a certificate itself: someone has to rotate it by hand, and a missed rotation breaks the standby. #direct
   -> <Two locks, both cheap>
-  - <The bypass buys little>: Traffic arriving that way still passes the Gateway's own WAF, rate limit and the apps' authentication, and still comes through Cloudflare's network. A hand-rotated certificate is a certain recurring outage risk taken on to prevent an unlikely and limited one, so the template leaves it out. #two
+  - <The bypass buys little>: Traffic arriving that way still passes the Gateway's own WAF, rate limit and the apps' authentication, and still comes through Cloudflare's network. A hand-rotated certificate on a path nobody uses is a certain way to find it expired on the day it is needed, so the template leaves it out. #standby
 
 <The address will leak eventually>: One DNS only record, one pasted hostname, or external-dns publishing a record for the Gateway gives the address away, and it cannot be taken back. #direct
   -> <Two locks, both cheap>
-  - <The template closes the automatic leak>: The Gateway is labelled so external-dns skips it, a leaked address still meets the firewall, and renaming the Gateway yields a new load balancer and a new address. #two
+  - <The template closes the automatic leak>: The Gateway is labelled so external-dns skips it, a leaked address still meets the firewall, and renaming the Gateway yields a new load balancer and a new address. #standby
 
 
 # Cost and upkeep
 
-<One more of everything>: A third load balancer, three more Envoy pods, a third wildcard certificate, and a second copy of eg-public's policies that has to be kept in step with the first. Drift between the copies shows up only during a failover. #proxied
-  -> [Two Gateways]
-  - <The copies are small and sit side by side>: The policies are a few short files that name their counterparts, and routes attach to both Gateways in one parentRefs list, so a route cannot be on one and missing from the other without it being visible in the diff. #two
+<Paying for idle capacity>: A third load balancer, three Envoy pods and a third wildcard certificate that do nothing most of the year, and a second copy of eg-public's policies that has to be kept in step with the first. #direct
+  -> [DNS only, standby ready]
+  - <The copies are small and sit side by side>: The policies are a few short files that name their counterparts, and routes attach to both Gateways in one parentRefs list, so a route cannot be on one and missing from the other without it being visible in the diff. #standby
 
-<One manual chore>: Cloudflare's address list is pinned and must be refreshed when it changes, or some proxied requests are blocked. #proxied
-  -> [Two Gateways]
-  - <It is rare and has a fallback>: The list changes seldom, and failing over to eg-public covers the gap if a change is missed. #two
+<Giving up Cloudflare's daily features>: DNS only means no Cloudflare WAF, caching or bot filtering in normal operation. The Gateway's own WAF and rate limit carry that load. #proxied
+  -> [DNS only, standby ready]
+  -> [DNS only, build under attack]
 
 <Cloudflare's state is not in git>: The DNS records are changed by hand in a dashboard, in every option. Which path a host is on at this moment is recorded nowhere reviewable. #context
 
 
 # Cross-cutting context
 
-[The hosts must not be down for hours]: If a regional outage of a few hours is acceptable, the single proxied Gateway and its known flip are enough. #context
+[How long can the start of an attack hurt]: The standby trades always-on protection for independence from Cloudflare. If minutes of impact while someone switches are not acceptable, the hosts belong behind Cloudflare permanently, on this same Gateway, with eg-public as the fallback. #context
 
 [Some clients cannot go through Cloudflare]: Hosts with clients that pin addresses, or that an upstream allowlists by address, stay direct whatever is chosen, and need their own answer to a DDoS. #context
 
-[Both paths share a region]: Neither failover helps when the cluster or its region is the problem. #context
+[Both paths share a region]: Neither Gateway helps when the cluster or its region is the problem. #context
 
 
 # The verdict
 
-Two Gateways, as an opt-in app. It is the only option where both failures have a prepared, one-edit answer, and the only one where proxying actually protects the origin. Its price is a third load balancer and a second set of policies, which is why it is opt-in: a cluster that is not behind Cloudflare, or that can tolerate either failure, should not pay it.
+DNS only, with the standby ready, as an opt-in app. Normal operation depends on nothing that failed in the incident, and the response to an attack is a prepared one-edit switch instead of a build. Its price is idle capacity and a few minutes of exposure at the start of an attack. The same Gateway serves a cluster that would rather be proxied all the time: point the records at it permanently and treat eg-public as the fallback.

@@ -2,8 +2,8 @@
 # retry and the same per-client rate limit as eg-public, with the same
 # numbers, because it serves the same hosts to the same clients. The rationale
 # for both, and how the limiter counts, is in backendtrafficpolicy-public.yaml
-# in apps/eg-custom-resources. Change the limits in both files together, or a
-# failover changes who gets throttled.
+# in apps/eg-custom-resources. Change the limits in both files together, or
+# switching to Cloudflare changes who gets throttled.
 #
 # The limiter keys on the client address Envoy resolves from Cloudflare's
 # X-Forwarded-For (clienttrafficpolicy.yaml). If that detection breaks, every

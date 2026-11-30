@@ -11,5 +11,6 @@ resources:
   - gateway.yaml
   - httproute-redirect.yaml
   - httproute-healthz.yaml
+  - httproute-canary.yaml
   - clienttrafficpolicy.yaml
   - backendtrafficpolicy.yaml

@@ -1,7 +1,9 @@
 # eg-cloudflare EnvoyProxy: its own Envoy fleet and its own load balancer, so
 # a flood on eg-public can't starve the traffic Cloudflare sends here. A
 # second load balancer on eg-public's pods would be cheaper and would share
-# exactly that fate.
+# exactly that fate. The fleet idles at full size between attacks on purpose:
+# the switch has to work at once, on a day when new nodes may be slow to
+# arrive.
 #
 # The HA config (replicas, topology spread, PDB, probes through the filter
 # chain), the coraza stats tags and the eks annotations are identical to

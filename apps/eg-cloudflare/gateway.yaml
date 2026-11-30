@@ -1,12 +1,15 @@
-# The Gateway Cloudflare uses as its origin. It serves the same hostnames and
-# backends as eg-public (gateway-public.yaml in apps/eg-custom-resources), on
-# its own Envoy fleet and its own load balancer, and accepts connections only
-# from Cloudflare's addresses: see the source ranges in envoyproxy.yaml.
-# README.md has the whole design and the rollout order.
+# A standby Gateway for DDoS. In normal operation hosts are DNS only and
+# served by eg-public (gateway-public.yaml in apps/eg-custom-resources); this
+# Gateway serves the same hostnames and backends on its own Envoy fleet and
+# its own load balancer, accepts connections only from Cloudflare's addresses
+# (the source ranges in envoyproxy.yaml), and carries no user traffic until
+# an attack. Then the hosts' records are switched to Proxied, pointing here,
+# and eg-public is closed. README.md has the whole design;
+# runbooks/ddos-switch-to-cloudflare.md has the switch.
 #
-# A host is served through Cloudflare by listing BOTH Gateways as parents of
-# its HTTPRoute (snippet in README.md), so eg-public can take over when the
-# record is switched to DNS only.
+# A host is made ready by listing BOTH Gateways as parents of its HTTPRoute
+# (snippet in README.md). Only httproute-canary.yaml is served here all the
+# time, to prove the path works.
 #
 # The `external-dns: ignore` label keeps this Gateway's address out of DNS.
 # external-dns publishes a record for every parent Gateway of a route, which
@@ -18,8 +21,9 @@
 # TLS is one wildcard listener with its own certificate, for the same reasons
 # as the other two Gateways (gateway-private.yaml in apps/eg-custom-resources).
 # The secret is not shared with eg-public's: two cert-manager Certificates
-# would fight over it. Cloudflare validates this certificate when the zone's
-# SSL/TLS mode is Full (strict), which is the mode to use. Hostnames outside
+# would fight over it. cert-manager keeps it renewed while the Gateway is
+# idle, so it is valid on the day it is needed. Cloudflare validates it when
+# the zone's SSL/TLS mode is Full (strict), which is the mode to use. Hostnames outside
 # the wildcard (a second domain, or a name more than one label deep) need
 # their own listener here AND on eg-public.
 #
