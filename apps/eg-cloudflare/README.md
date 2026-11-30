@@ -6,7 +6,7 @@ An opt-in third Gateway that serves the same hostnames and backends as `eg-publi
 | -- | -- | -- |
 | Hosts on both Gateways | DNS only → `eg-public` | Proxied → `eg-cloudflare` |
 | `eg-public` | open | locked down |
-| `eg-cloudflare` | idle, except the canary | serving |
+| `eg-cloudflare` | idle | serving |
 
 Day to day, users connect straight to `eg-public` and nothing depends on Cloudflare's proxy. The price is that Cloudflare's protection is not on until someone switches it on: expect a few minutes of impact at the start of an attack, for noticing it plus the record's TTL.
 
@@ -49,15 +49,7 @@ Requires `eg-custom-resources` and `cert-manager-custom-resources` (with a DNS-0
    - Check that Cloudflare has an edge certificate for every hostname you may switch. Universal SSL covers the zone's apex and names one label below it. A deeper name, such as `app.project1-dev.devops.coop` in the zone `devops.coop`, needs an Advanced certificate, and ordering one mid-attack costs time.
    - Set up the rules you would want under attack (rate limiting, WAF, bot settings) now. They do nothing while the records are DNS only.
 
-4. Set up the canary. Create a **Proxied** CNAME for `cloudflare-canary.project1-dev.devops.coop` pointing at the address from step 2, and check it:
-
-   ```bash
-   curl -s https://cloudflare-canary.project1-dev.devops.coop/   # ok
-   ```
-
-   Then point a monitor at it, expecting 200. It is the only thing that tells you the standby still works: every other host on this Gateway gets no traffic until the day you need it. See `httproute-canary.yaml`.
-
-5. Attach each host you want to be able to switch to both Gateways:
+4. Attach each host5. Attach each host you want to be able to switch to both Gateways:
 
    ```yaml
    metadata:
@@ -79,15 +71,11 @@ Requires `eg-custom-resources` and `cert-manager-custom-resources` (with a DNS-0
 
    A hostname outside the Gateways' wildcard needs its own listener on both Gateways.
 
-6. Drill the switch once on the least important host, in a non-production cluster first: `runbooks/ddos-switch-to-cloudflare.md`, and back.
+5. Drill the switch on the least important host, in a non-production cluster first: `runbooks/ddos-switch-to-cloudflare.md`, and back. Repeat it now and then, and after changes to the Gateways, the load balancer controller or the Cloudflare zone. Nothing uses this path between attacks, so a drill is the only thing that shows it still works.
 
 ## Verifying
 
-The canary answers through Cloudflare:
-
-```bash
-curl -sI https://cloudflare-canary.project1-dev.devops.coop/ | grep -i -E '^(HTTP|cf-ray)'
-```
+Nothing reaches this Gateway through Cloudflare until a record points at it, so the full path is verified by the drill. What can be checked at any time:
 
 Directly, the load balancer doesn't answer. From a machine that isn't Cloudflare, this times out:
 
@@ -103,15 +91,16 @@ kubectl get httproute -A -o json | jq -r '
   "\(.metadata.namespace)/\(.metadata.name)\t\([.status.parents[]? | "\(.parentRef.name)=\(.conditions[] | select(.type == "Accepted") | .status)"] | join(" "))"'
 ```
 
-If the canary fails, Cloudflare's error says where to look. A **525** or **526** means the TLS handshake with the Gateway failed: check the Gateway's certificate (`kubectl -n envoy-gateway-system get certificate`). A **522** means Cloudflare can't connect: check the source ranges against Cloudflare's current list (below).
+During a drill or a switch, Cloudflare's error says where to look. A **525** or **526** means the TLS handshake with the Gateway failed: check the Gateway's certificate (`kubectl -n envoy-gateway-system get certificate`). A **522** means Cloudflare can't connect: check the source ranges against Cloudflare's current list (below).
 
 ## Keeping Cloudflare's address list current
 
-The list of Cloudflare's ranges is pinned in four places that must match: `loadBalancerSourceRanges` in `envoyproxy.yaml`, `trustedCIDRs` in `clienttrafficpolicy.yaml`, and `trustedCIDRs` in both `clienttrafficpolicy-*.yaml` files in `apps/eg-custom-resources`. The command to compare against Cloudflare's published list is in `envoyproxy.yaml`. A range missing from `loadBalancerSourceRanges` is blocked, so Cloudflare changes there cause 522s for some requests until the list is updated. Changes to the list are rare, and the canary monitor is what notices one.
+The list of Cloudflare's ranges is pinned in four places that must match: `loadBalancerSourceRanges` in `envoyproxy.yaml`, `trustedCIDRs` in `clienttrafficpolicy.yaml`, and `trustedCIDRs` in both `clienttrafficpolicy-*.yaml` files in `apps/eg-custom-resources`. The command to compare against Cloudflare's published list is in `envoyproxy.yaml`. A range missing from `loadBalancerSourceRanges` is blocked, so Cloudflare changes there cause 522s for some requests until the list is updated. Changes to the list are rare, but nothing notices one while the Gateway is idle: compare the lists before a drill.
 
 ## Limits
 
 - A third load balancer and three more Envoy pods that sit idle between attacks.
+- The path through Cloudflare is untested between drills.
 - Protection starts when a person switches it on, not when the attack starts.
 - Hosts that are attached to `eg-public` alone get nothing from this. Locking `eg-public` down takes them offline for the duration.
 - While switched, the hosts depend on Cloudflare reaching the origin. If that fails during an attack there is no good move, only a choice between the two failures.

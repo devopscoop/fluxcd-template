@@ -8,8 +8,8 @@
 # runbooks/ddos-switch-to-cloudflare.md has the switch.
 #
 # A host is made ready by listing BOTH Gateways as parents of its HTTPRoute
-# (snippet in README.md). Only httproute-canary.yaml is served here all the
-# time, to prove the path works.
+# (snippet in README.md). Nothing uses this path between attacks, so drill
+# the switch now and then to know it still works.
 #
 # The `external-dns: ignore` label keeps this Gateway's address out of DNS.
 # external-dns publishes a record for every parent Gateway of a route, which

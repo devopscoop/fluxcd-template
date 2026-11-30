@@ -53,7 +53,7 @@ How should user-facing hosts on eg-public be exposed to the internet? The questi
 
 <A standby that is never used rots>: An idle path fails silently: a certificate that stopped renewing, a stale Cloudflare address list, a route nobody attached. It is discovered during the attack. #direct
   -> [DNS only, standby ready]
-  - <The canary uses it every day>: One host is always served through Cloudflare on the standby and monitored, which exercises the edge, the firewall, the certificate and the filter chain. It does not prove each app's route, which is what a drill is for. #standby
+  - <A drill finds it first>: Switching one unimportant host and back takes minutes and exercises the whole path. It only helps if it is actually repeated; a permanently proxied canary host with a monitor would check continuously, and was left out as one more thing to run. #standby
 
 <Direct-only hosts are still exposed>: Anything attached to eg-public alone goes down when it is closed. The standby protects only what was prepared for it. #direct
   -> [DNS only, standby ready]

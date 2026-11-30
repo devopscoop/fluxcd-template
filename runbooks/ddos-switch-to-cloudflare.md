@@ -47,7 +47,7 @@ If a switched host returns a Cloudflare error:
 | 522 | Cloudflare can't connect | Cloudflare's address list in `apps/eg-cloudflare/envoyproxy.yaml` against the published one |
 | 404 from Envoy | The host's route isn't attached to `eg-cloudflare` | The route's `parentRefs` |
 
-Does the canary (`cloudflare-canary.project1-dev.devops.coop`) still answer? If it does, the path works and the problem is specific to the host.
+If every switched host fails the same way, the path itself is broken: switch the records back to DNS only while you fix it.
 
 ## 3. Close eg-public
 
