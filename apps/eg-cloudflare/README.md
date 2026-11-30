@@ -49,7 +49,7 @@ Requires `eg-custom-resources` and `cert-manager-custom-resources` (with a DNS-0
    - Check that Cloudflare has an edge certificate for every hostname you may switch. Universal SSL covers the zone's apex and names one label below it. A deeper name, such as `app.project1-dev.devops.coop` in the zone `devops.coop`, needs an Advanced certificate, and ordering one mid-attack costs time.
    - Set up the rules you would want under attack (rate limiting, WAF, bot settings) now. They do nothing while the records are DNS only.
 
-4. Attach each host5. Attach each host you want to be able to switch to both Gateways:
+4. Attach each host you want to be able to switch to both Gateways:
 
    ```yaml
    metadata:
