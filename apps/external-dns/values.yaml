@@ -34,7 +34,7 @@ txtOwnerId: project1-dev
 #   name: aws
 # serviceAccount:
 #   annotations:
-#     eks.amazonaws.com/role-arn: "arn:aws:iam::ACCOUNT_ID:role/external-dns"
+#     eks.amazonaws.com/role-arn: "arn:aws:iam::ACCOUNT_ID:role/project1-dev-external-dns"
 # <<< eks
 domainFilters:
   - project1-dev.devops.coop

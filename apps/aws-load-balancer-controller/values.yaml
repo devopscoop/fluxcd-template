@@ -14,7 +14,7 @@ vpcId: vpc-xxxxxxxxxxxxxxxxx
 # aws-eks-template (output: aws_load_balancer_controller_role_arn).
 serviceAccount:
   annotations:
-    eks.amazonaws.com/role-arn: "arn:aws:iam::ACCOUNT_ID:role/aws-load-balancer-controller"
+    eks.amazonaws.com/role-arn: "arn:aws:iam::ACCOUNT_ID:role/project1-dev-aws-load-balancer-controller"
 
 podDisruptionBudget:
   maxUnavailable: 1

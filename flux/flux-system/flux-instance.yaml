@@ -51,7 +51,7 @@ spec:
 #           - op: add
 #             path: /metadata/annotations
 #             value:
-#               eks.amazonaws.com/role-arn: "arn:aws:iam::ACCOUNT_ID:role/flux-image-reflector-controller"
+#               eks.amazonaws.com/role-arn: "arn:aws:iam::ACCOUNT_ID:role/project1-dev-flux-image-reflector-controller"
 #         target:
 #           kind: ServiceAccount
 #           name: image-reflector-controller
