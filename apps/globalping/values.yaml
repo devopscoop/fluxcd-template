@@ -26,7 +26,7 @@ image:
   # probe exits on connect and the pod crash-loops -- that's the signal to
   # bump. See README.md -> "Updates".
   repository: docker.io/globalping/globalping-probe
-  tag: 0.54.0@sha256:3f2bf882673296f5ffcc7bf82c5e9a5810e5c8b55ccfa285d759940c757d68af
+  tag: 0.54.1@sha256:9e39cf36206b1071cd62dd0c1a01d76359cbf5fe8a3952ac8f53dcbd244f1f5d
 
 # The running probe checks for a new release every 5-10 minutes and exits so
 # its entrypoint can install it. That install can't succeed here, so after
