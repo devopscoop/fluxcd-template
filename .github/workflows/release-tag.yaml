@@ -1,0 +1,74 @@
+# Tags every commit on main with the next version, vMAJOR.MINOR.PATCH, so
+# cluster repos can upgrade tag by tag (UPGRADING.md).
+#
+#   major  follows the code: required_major_version in deploy.sh. A commit that raises it gets vN.0.0.
+#   minor  the merged pull request has the "semver:minor" label, or is a
+#          Renovate pull request with a minor or major dependency update.
+#   patch  everything else, including Renovate patch, digest and pin updates.
+#
+# Renovate needs no configuration for this: the update type is read from the
+# "Update" column of the table in its pull request description.
+name: Release tag
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pull-requests: read
+
+# One at a time, so two merges in a row can't compute the same version.
+concurrency:
+  group: release-tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    # Only the template is versioned, not the cluster repos made from it,
+    # which keep this file. A numeric ID because it survives a rename and the
+    # text replacement those repos run over their files.
+    if: github.repository_id == '1029492301'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Tag the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          # Already released, or a later commit already is: a re-run, or a
+          # run that was queued behind a newer one. Tagging now would put a
+          # higher version on an older commit.
+          released=$(git tag --contains HEAD --list 'v[0-9]*')
+          if [[ -n "$released" ]]; then
+            echo "Nothing to do: $(echo "$released" | tr '\n' ' ')already covers this commit."
+            exit 0
+          fi
+
+          required=$(sed -nE 's/^required_major_version=([0-9]+)$/\1/p' deploy.sh)
+          if [[ ! "$required" =~ ^[0-9]+$ ]]; then
+            echo "::error::Could not read the major version the code expects (got '$required')."
+            exit 1
+          fi
+
+          # The pull request(s) this commit came from. A direct push has none
+          # and is a patch.
+          bump=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" --jq '
+            [ .[]
+              | any(.labels[]; .name == "semver:minor")
+                or (.user.type == "Bot"
+                    and ((.body // "") | split("\n")
+                         | any(startswith("|") and test("\\| (minor|major) \\|"))))
+            ] | if any then "minor" else "patch" end')
+
+          version=$(.github/scripts/next-version.sh "$required" "$bump")
+          git tag "$version"
+          git push origin "refs/tags/$version"
+          echo "Tagged ${GITHUB_SHA} as $version ($bump)." | tee -a "$GITHUB_STEP_SUMMARY"
