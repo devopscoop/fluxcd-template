@@ -7,10 +7,24 @@
 #                   (template_major_version; see UPGRADING.md)
 #   BUMP            minor or patch: what to raise when the major is unchanged
 #
-# The major version is never chosen here. It follows the code: when
-# REQUIRED_MAJOR is one above the newest tag's, the next tag is
-# vREQUIRED_MAJOR.0.0, whatever BUMP says. Reads the tags of the git repo in
-# the current directory.
+# It looks up the newest vX.Y.Z tag in the git repo in the current directory
+# and prints the one that comes after it. It only prints: the release-tag
+# workflow creates and pushes the tag.
+#
+# Examples, when the newest tag is v1.4.2:
+#
+#   next-version.sh 1 patch   ->  v1.4.3
+#   next-version.sh 1 minor   ->  v1.5.0
+#   next-version.sh 2 patch   ->  v2.0.0   the code moved to major version 2
+#   next-version.sh 2 minor   ->  v2.0.0   same: BUMP is ignored on a new major
+#   next-version.sh 3 patch   ->  error    skips major version 2
+#   next-version.sh 0 patch   ->  error    goes backwards
+#
+# With no version tags at all, "next-version.sh 1 patch" prints v1.0.0.
+#
+# The major version is never chosen here. It follows the code: the workflow
+# reads REQUIRED_MAJOR from the commit it is tagging, so the first commit that
+# raises it becomes vREQUIRED_MAJOR.0.0.
 set -euo pipefail
 
 required=${1:?usage: next-version.sh REQUIRED_MAJOR BUMP}
