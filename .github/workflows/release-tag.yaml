@@ -58,17 +58,29 @@ jobs:
             exit 1
           fi
 
-          # The pull request(s) this commit came from. A direct push has none
-          # and is a patch.
-          bump=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" --jq '
-            [ .[]
-              | any(.labels[]; .name == "semver:minor")
-                or (.user.type == "Bot"
-                    and ((.body // "") | split("\n")
-                         | any(startswith("|") and test("\\| (minor|major) \\|"))))
-            ] | if any then "minor" else "patch" end')
+          # A breaking change raises the major version the code expects, so
+          # the commit that does it is the next major release.
+          if [[ "$(.github/scripts/next-version.sh major)" == "v${required}.0.0" ]]; then
+            bump=major
+          else
+            # Otherwise the pull request(s) this commit came from decide. A
+            # direct push has none and is a patch.
+            bump=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" --jq '
+              [ .[]
+                | any(.labels[]; .name == "semver:minor")
+                  or (.user.type == "Bot"
+                      and ((.body // "") | split("\n")
+                           | any(startswith("|") and test("\\| (minor|major) \\|"))))
+              ] | if any then "minor" else "patch" end')
+          fi
 
-          version=$(.github/scripts/next-version.sh "$required" "$bump")
+          # The tag's major version must be the one the code expects. It isn't
+          # when the code skipped a major version or went back to an older one.
+          version=$(.github/scripts/next-version.sh "$bump")
+          if [[ "$version" != "v${required}."* ]]; then
+            echo "::error::The code expects major version ${required}, but the next ${bump} tag would be ${version}. Major versions go up one at a time and never down."
+            exit 1
+          fi
           git tag "$version"
           git push origin "refs/tags/$version"
           echo "Tagged ${GITHUB_SHA} as $version ($bump)." | tee -a "$GITHUB_STEP_SUMMARY"
