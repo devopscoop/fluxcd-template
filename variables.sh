@@ -3,6 +3,10 @@
 export AWS_PROFILE=project1-dev:AdministratorAccess
 export KUBECONFIG="${HOME}/.kube/project1-dev"
 export cluster_name=project1-dev
+# The major version of fluxcd-template this cluster is on. deploy.sh stops if
+# it differs from the one the code expects. Only change it when UPGRADING.md
+# tells you to.
+export template_major_version=2
 export flux_path=flux
 export git_owner=devopscoop
 export git_repo=project1-dev-deploy

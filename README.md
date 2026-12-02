@@ -168,6 +168,10 @@ To deploy an application with a Helm chart:
 
 1. Commit and push your changes, and your app should deploy.
 
+## Upgrading a cluster
+
+Releases are tagged `vMAJOR.MINOR.PATCH`, and a new major version has a breaking change. To bring a cluster repo up to a newer version of this template, follow [UPGRADING.md](UPGRADING.md): it is one major version at a time, and `deploy.sh` refuses to run across a major version until you have set `template_major_version` in `variables.sh`.
+
 ## Promoting changes to other environments
 
 This template assumes one git repo per cluster. The recommended multi-environment setup:

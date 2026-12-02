@@ -62,6 +62,16 @@ Gating: monitoring for an app that isn't deployed must not apply — an empty sc
 
 On every run, `deploy.sh` calls `replace_placeholders.sh`, which rewrites, most specific form first, `project1-dev.devops.coop` → `$cluster_domain`, `devopscoop-project1-dev` → `$org_name-$cluster_name` (S3 bucket names), `project1-dev` → `$cluster_name`, `us-east-2` → `$region`, `arn:aws:iam::ACCOUNT_ID:` → `arn:aws:iam::$aws_account_id:` (IRSA role ARNs), and `ACCOUNT_ID.dkr.ecr.` → `$aws_account_id.dkr.ecr.` (the account's private ECR registry; both `ACCOUNT_ID` forms are skipped while `aws_account_id` is empty) across every tracked file except itself, `deploy.sh`, and this file (they mention the placeholders in prose), then commits and pushes what it changed. It runs on already-bootstrapped repos too, so apps pulled in from the template later get rewritten on the next run. It skips SOPS-encrypted files (editing them in place breaks the MAC) and warns about them instead. Like `toggle_blocks.sh`, it prints the files it changed and does no git operations, so it can also be run by hand with the variables set in the environment. Treat all of these strings as reserved: don't introduce unrelated uses, and don't "fix" them to something else in template files. `deploy.sh` also commits and pushes on its own several times, with `git commit -n` to bypass local hooks; the other one-time bootstrap rewrites are skipped on an already-bootstrapped repo — see the `deploy.sh` bullet under "Other scripts".
 
+## Versions and breaking changes
+
+Releases are signed git tags, `vMAJOR.MINOR.PATCH`. Cluster repos upgrade by merging tags, one major version at a time (`UPGRADING.md`).
+
+A change is **breaking** when deploying it to an existing cluster, with no other action, would break something the cluster depends on, or when it needs a coordinated change in a cluster template such as aws-eks-template. A breaking change must:
+
+- add a section for the new major version to `UPGRADING.md`, with the exact steps, and which version of the other repo it needs.
+- raise `required_major_version` in `deploy.sh` and `template_major_version` in `variables.sh`. This is what stops a fork from deploying the change by merging `main`.
+- be tagged `vN.0.0` once merged. Everything else gets a minor or patch tag.
+
 ## Validation
 
 `pre-commit` is the whole check suite (yamllint, markdownlint, detect-secrets, detect-private-key, symlink checks, plus a local hook).

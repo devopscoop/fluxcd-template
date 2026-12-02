@@ -44,6 +44,17 @@ cd "${SCRIPT_DIR}"
 # shellcheck source=/dev/null
 source variables.sh
 
+# A new major version of this template has a breaking change. Refuse to deploy
+# across one until the cluster's variables.sh says its upgrade steps have been
+# followed. A variables.sh from before v2 has no template_major_version and
+# counts as v1. Raise required_major_version with every breaking change.
+required_major_version=2
+if [[ "${template_major_version:-1}" != "${required_major_version}" ]]; then
+  echo "ERROR: this is fluxcd-template v${required_major_version}, but template_major_version in variables.sh is ${template_major_version:-1 (not set)}." >&2
+  echo "ERROR: deploying it as-is could break a running cluster. Follow UPGRADING.md, one major version at a time." >&2
+  exit 1
+fi
+
 # This script stages and commits files as it goes, so pre-existing changes
 # would either get swept into its commits or leave `git commit` with an empty
 # stage. Bail early instead. (This also catches a previous run that died
