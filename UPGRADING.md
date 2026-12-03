@@ -2,48 +2,51 @@
 
 How to bring a cluster repo that was created from this template up to a newer version of it.
 
-## Versions
+## Two kinds of update
 
-Releases are git tags named `vMAJOR.MINOR.PATCH`.
+- **No breaking change:** merge the template into your repo and run `./deploy.sh`. Nothing else to do.
+- **Breaking change:** deploying it as it is would break something a running cluster depends on. Follow the steps for it in this file, then carry on.
 
-- A new **major** version has a breaking change: deploying it without the steps in this file would break something a running cluster depends on.
-- Minor and patch versions are safe to merge and deploy as they are.
+Breaking changes are numbered, and the commit that brings one in is tagged with its number: `v2`, `v3` and so on. `v1` is the template before the first one. This file has a section for each.
 
-`variables.sh` records the major version a cluster is on, as `template_major_version`. `deploy.sh` stops when that number differs from the one the code expects. A `variables.sh` from before v2 has no `template_major_version`, and counts as v1.
+The `template-major-version` file records which breaking change your cluster is up to. `deploy.sh` stops when that number differs from the one the code expects. The template does not contain that file, so merging the template never changes it. A cluster from before v2 has no such file, and counts as v1.
 
 `deploy.sh` is the only thing that checks. Flux applies whatever is pushed, so always run `./deploy.sh` after merging a template update and before pushing it.
 
 ## How to upgrade
 
-Upgrade one major version at a time. Do not skip one, even when you are several behind: each section below assumes the one before it is finished.
-
-1. Find your current version: `template_major_version` in `variables.sh`, or v1 if it isn't there.
-1. Merge the newest tag of your current major version, and run `./deploy.sh`.
+1. Find the number your cluster is on: the contents of `template-major-version`, or 1 if the file isn't there.
+1. Find the newest breaking change:
 
    ```shell
    git fetch upstream --tags
-   git merge v1.4.2   # the newest v1 tag
-   ./deploy.sh
+   git tag --list 'v[0-9]*' --sort=-v:refname | head -n 1
    ```
 
-   With `git subtree`, pull the tag instead: `git subtree pull --prefix <dir> upstream v1.4.2`.
+1. If the two match, merge `upstream/main` and run `./deploy.sh`. You are done.
 
-1. Merge the first tag of the next major version (`v2.0.0`), and follow that version's section below.
-1. Repeat until you are on the newest major version, then merge its newest tag.
+   With `git subtree`: `git subtree pull --prefix <dir> upstream main`.
 
-On EKS, [aws-eks-template](https://github.com/devopscoop/aws-eks-template) is versioned the same way and has its own `UPGRADING.md`. Where a step needs the other repo, the section says which version.
+1. If they don't, merge the tag after yours (`v2` when you are on 1) and follow its section below. Then go back to step 1.
+
+   With `git subtree`: `git subtree pull --prefix <dir> upstream v2`.
+
+Take the breaking changes one at a time, in order, even when you are several behind: each section assumes the one before it is finished.
+
+If you merged `upstream/main` too early, `./deploy.sh` stops with a message that names this file, before it pushes or changes anything. Undo the merge (`git reset --hard ORIG_HEAD`, if you have not pushed it) and start from step 1.
+
+On EKS, [aws-eks-template](https://github.com/devopscoop/aws-eks-template) numbers its breaking changes the same way and has its own `UPGRADING.md`. Where a step needs the other repo, the section says which tag.
 
 ## v2
 
 **Breaking change, EKS only:** the IAM role names in the `eks.amazonaws.com/role-arn` annotations and in the Karpenter EC2NodeClass now start with the cluster name (`project1-dev-cert-manager` instead of `cert-manager`), to match aws-eks-template v2.
 
-On k0s and Talos nothing changes: set `template_major_version=2` in `variables.sh` and carry on.
+On k0s and Talos nothing changes: put `2` in `template-major-version` (`echo 2 > template-major-version`), commit it, and carry on.
 
-On EKS this is the middle of the aws-eks-template v2 upgrade. Start there, in that repo's `UPGRADING.md`, and come here when it tells you to.
+On EKS this is the middle of the aws-eks-template `v2` steps. Start there, in that repo's `UPGRADING.md`, and come here when it tells you to.
 
-1. Check that aws-eks-template v2 is applied with `keep_unprefixed_iam_roles = true`, so the prefixed roles exist next to the old ones. If it isn't, stop: the roles this version points at do not exist yet.
-1. Merge `v2.0.0`.
-1. Set `export template_major_version=2` in `variables.sh`.
+1. Check that aws-eks-template `v2` is applied with `keep_unprefixed_iam_roles = true`, so the prefixed roles exist next to the old ones. If it isn't, stop: the roles this version points at do not exist yet.
+1. Put `2` in `template-major-version` (`echo 2 > template-major-version`) and commit it.
 1. Run `./deploy.sh`, which rewrites the `project1-dev` placeholder in the new role names to your cluster name, then push.
 1. Check the role ARNs you had already uncommented or edited by hand: `git grep -n ':role/'` should show your cluster name in every one that is in use.
 1. Restart the workloads that use the roles, once Flux has reconciled. A changed annotation does not restart pods.

@@ -170,7 +170,7 @@ To deploy an application with a Helm chart:
 
 ## Upgrading a cluster
 
-Releases are tagged `vMAJOR.MINOR.PATCH`, and a new major version has a breaking change. To bring a cluster repo up to a newer version of this template, follow [UPGRADING.md](UPGRADING.md): it is one major version at a time, and `deploy.sh` refuses to run across a major version until you have set `template_major_version` in `variables.sh`.
+To bring a cluster repo up to a newer version of this template, follow [UPGRADING.md](UPGRADING.md). Most updates are a merge. A breaking change has steps to do first, and `deploy.sh` refuses to run across one until they are done.
 
 ## Promoting changes to other environments
 

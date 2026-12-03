@@ -62,18 +62,16 @@ Gating: monitoring for an app that isn't deployed must not apply — an empty sc
 
 On every run, `deploy.sh` calls `replace_placeholders.sh`, which rewrites, most specific form first, `project1-dev.devops.coop` → `$cluster_domain`, `devopscoop-project1-dev` → `$org_name-$cluster_name` (S3 bucket names), `project1-dev` → `$cluster_name`, `us-east-2` → `$region`, `arn:aws:iam::ACCOUNT_ID:` → `arn:aws:iam::$aws_account_id:` (IRSA role ARNs), and `ACCOUNT_ID.dkr.ecr.` → `$aws_account_id.dkr.ecr.` (the account's private ECR registry; both `ACCOUNT_ID` forms are skipped while `aws_account_id` is empty) across every tracked file except itself, `deploy.sh`, and this file (they mention the placeholders in prose), then commits and pushes what it changed. It runs on already-bootstrapped repos too, so apps pulled in from the template later get rewritten on the next run. It skips SOPS-encrypted files (editing them in place breaks the MAC) and warns about them instead. Like `toggle_blocks.sh`, it prints the files it changed and does no git operations, so it can also be run by hand with the variables set in the environment. Treat all of these strings as reserved: don't introduce unrelated uses, and don't "fix" them to something else in template files. `deploy.sh` also commits and pushes on its own several times, with `git commit -n` to bypass local hooks; the other one-time bootstrap rewrites are skipped on an already-bootstrapped repo — see the `deploy.sh` bullet under "Other scripts".
 
-## Versions and breaking changes
+## Breaking changes
 
-Releases are git tags, `vMAJOR.MINOR.PATCH`. Cluster repos upgrade by merging tags, one major version at a time (`UPGRADING.md`).
+A cluster repo takes a template update by merging it. A change is **breaking** when deploying it to an existing cluster, with no other action, would break something the cluster depends on, or when it needs a coordinated change in a cluster template such as aws-eks-template. Breaking changes are numbered, and that number is the only version this repo has: there are no minor or patch releases. A breaking change must:
 
-`.github/workflows/release-tag.yaml` tags every commit on `main`; nobody tags by hand. The major version follows the code (below). A pull request with the `semver:minor` label is a minor version: use it for a new feature or option. A Renovate pull request is a minor version when it carries a minor or major dependency update, read from the table in its description. Everything else is a patch. The tags reach the other remotes through the maintainers' `git-sync-all` job, not from CI.
+- add a section for the new number to `UPGRADING.md`, with the exact steps, and which tag of the other repo it goes with.
+- raise `required_major_version` in `deploy.sh` by one. This is what stops a fork from deploying the change by merging `main`.
 
-A change is **breaking** when deploying it to an existing cluster, with no other action, would break something the cluster depends on, or when it needs a coordinated change in a cluster template such as aws-eks-template. A breaking change must:
+`.github/workflows/release-tag.yaml` then tags the merge `vN` on its own, because the number went up; nobody tags by hand. It refuses if the number went up by more than one. The tags reach the other remotes through the maintainers' `git-sync-all` job, not from CI.
 
-- add a section for the new major version to `UPGRADING.md`, with the exact steps, and which version of the other repo it needs.
-- raise `required_major_version` in `deploy.sh` and `template_major_version` in `variables.sh`. This is what stops a fork from deploying the change by merging `main`.
-
-The release workflow then tags the merge `vN.0.0` on its own, because the number went up. It refuses to tag if the number went up by more than one, or down.
+A cluster's own number lives in the `template-major-version` file, which `deploy.sh` writes on a fresh clone. Never add that file to the template, and never move the value into `variables.sh`: a merge of the template would then raise a cluster's number for it and switch the check off.
 
 ## Validation
 
