@@ -16,7 +16,7 @@ settings:
 # >>> eks: deploy.sh uncomments this block when k8s_platform=eks
 # serviceAccount:
 #   annotations:
-#     eks.amazonaws.com/role-arn: "arn:aws:iam::ACCOUNT_ID:role/karpenter"
+#     eks.amazonaws.com/role-arn: "arn:aws:iam::ACCOUNT_ID:role/project1-dev-karpenter"
 # <<< eks
 
 controller:

@@ -11,7 +11,7 @@ this order via `dependsOn`:
    `crds: Skip`.
 3. `apps/karpenter-custom-resources` — the default NodePool and EC2NodeClass.
 
-The AWS side (controller IRSA role, `karpenter-node` role, interruption
+The AWS side (controller IRSA role, `project1-dev-karpenter-node` role, interruption
 queue, `karpenter.sh/discovery` tags) lives in aws-eks-template
 (`cluster/karpenter.tf`); its outputs name the values to paste here.
 

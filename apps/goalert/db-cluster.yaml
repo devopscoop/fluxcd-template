@@ -156,7 +156,7 @@ spec:
 #   serviceAccountTemplate:
 #     metadata:
 #       annotations:
-#         eks.amazonaws.com/role-arn: "arn:aws:iam::ACCOUNT_ID:role/goalert-db"
+#         eks.amazonaws.com/role-arn: "arn:aws:iam::ACCOUNT_ID:role/project1-dev-goalert-db"
 # <<< eks
 ---
 # Where goalert-db's backups live. The Barman Cloud Plugin (apps/

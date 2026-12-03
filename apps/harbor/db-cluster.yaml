@@ -258,7 +258,7 @@ spec:
 #   serviceAccountTemplate:
 #     metadata:
 #       annotations:
-#         eks.amazonaws.com/role-arn: "arn:aws:iam::ACCOUNT_ID:role/harbor-db"
+#         eks.amazonaws.com/role-arn: "arn:aws:iam::ACCOUNT_ID:role/project1-dev-harbor-db"
 # <<< eks
   # Developer SSO straight into Postgres: PostgreSQL 18's native OAuth
   # (SASL OAUTHBEARER) against the optional dex app (apps/dex). psql runs

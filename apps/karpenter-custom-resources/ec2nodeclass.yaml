@@ -7,7 +7,7 @@ spec:
   # The IAM role Karpenter-launched instances run as. Created in
   # aws-eks-template (output: karpenter_node_iam_role_name); Karpenter manages
   # the instance profile for it itself.
-  role: karpenter-node
+  role: project1-dev-karpenter-node
 
   # AMI selection. Pinned to one AL2023 EKS-optimized release, as karpenter.sh
   # recommends for production, rather than al2023@latest: under @latest every

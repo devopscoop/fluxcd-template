@@ -44,6 +44,33 @@ cd "${SCRIPT_DIR}"
 # shellcheck source=/dev/null
 source variables.sh
 
+# Some template updates are breaking changes: deploying one to a running
+# cluster without the steps in UPGRADING.md would break it. They are numbered,
+# and required_major_version is the newest one in this code; raise it by one
+# with every breaking change. The template-major-version file holds the number
+# this cluster is up to. Refuse to go on when the two differ. This has to come
+# before the `git push` below, which would hand a merged breaking change to
+# Flux.
+#
+# The file is deliberately not part of the template (and not a line in
+# variables.sh): a `git merge` of the template would then raise a cluster's
+# number for it and switch this check off. A repo that has been bootstrapped
+# but has no file is from before v2, and counts as v1. A fresh clone has no
+# file either; it starts on the newest number, and gets its file further down.
+required_major_version=2
+if [[ -f template-major-version ]]; then
+  template_major_version=$(<template-major-version)
+elif [[ "$(yq '.metadata.annotations."fluxcd-template/bootstrapped"' flux/flux-system/flux-instance.yaml)" == "true" ]]; then
+  template_major_version=1
+else
+  template_major_version=${required_major_version}
+fi
+if [[ "${template_major_version}" != "${required_major_version}" ]]; then
+  echo "ERROR: this code has breaking change v${required_major_version} of fluxcd-template in it, but this cluster is on v${template_major_version} (the template-major-version file; v1 if it is missing)." >&2
+  echo "ERROR: deploying it as-is could break a running cluster. Follow UPGRADING.md, one breaking change at a time." >&2
+  exit 1
+fi
+
 # This script stages and commits files as it goes, so pre-existing changes
 # would either get swept into its commits or leave `git commit` with an empty
 # stage. Bail early instead. (This also catches a previous run that died
@@ -128,6 +155,14 @@ commit_and_push() {
     git push
   fi
 }
+
+# A fresh clone starts on the newest breaking change; see the check near the
+# top of this script.
+if [[ ! -f template-major-version ]]; then
+  echo "${required_major_version}" > template-major-version
+  git add template-major-version
+  commit_and_push "Recording the template version this cluster starts on"
+fi
 
 # Rewrite the template's placeholders (project1-dev, us-east-2, and the
 # hostname and bucket forms built from them) to this cluster's values.

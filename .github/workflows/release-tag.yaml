@@ -1,0 +1,60 @@
+# Tags the commit that brings in a breaking change, as v2, v3 and so on, so
+# cluster repos have a commit to stop at for each one (UPGRADING.md).
+#
+# The number comes from the code: required_major_version in deploy.sh. The
+# first commit on main where it reads N gets tag vN. Every other commit is
+# left untagged.
+name: Release tag
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+# One at a time, so two merges in a row can't both create the tag.
+concurrency:
+  group: release-tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    # Only the template is tagged, not the cluster repos made from it, which
+    # keep this file. A numeric ID because it survives a rename and the text
+    # replacement those repos run over their files.
+    if: github.repository_id == '1029492301'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Tag the commit if it brings in a breaking change
+        run: |
+          set -euo pipefail
+
+          required=$(sed -nE 's/^required_major_version=([0-9]+)$/\1/p' deploy.sh)
+          if [[ ! "$required" =~ ^[0-9]+$ ]]; then
+            echo "::error::Could not read the number the code expects (got '$required')."
+            exit 1
+          fi
+
+          if git rev-parse --verify --quiet "refs/tags/v${required}" >/dev/null; then
+            echo "Nothing to do: v${required} exists, and this commit has no new breaking change."
+            exit 0
+          fi
+
+          # Cluster repos upgrade one breaking change at a time, so each one
+          # needs its own tag. A missing v(N-1) means the number was raised by
+          # more than one.
+          if ! git rev-parse --verify --quiet "refs/tags/v$((required - 1))" >/dev/null; then
+            echo "::error::The code expects v${required}, but there is no v$((required - 1)) tag. Raise the number by one per breaking change."
+            exit 1
+          fi
+
+          git tag "v${required}"
+          git push origin "refs/tags/v${required}"
+          echo "Tagged ${GITHUB_SHA} as v${required}." | tee -a "$GITHUB_STEP_SUMMARY"

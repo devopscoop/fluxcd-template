@@ -116,7 +116,7 @@ tempo:
 # >>> eks: deploy.sh uncomments this block when k8s_platform=eks
 # serviceAccount:
 #   annotations:
-#     eks.amazonaws.com/role-arn: "arn:aws:iam::ACCOUNT_ID:role/tempo"
+#     eks.amazonaws.com/role-arn: "arn:aws:iam::ACCOUNT_ID:role/project1-dev-tempo"
 # <<< eks
 
 # The PVC (mounted at /var/tempo) holds only what must survive a restart: the
