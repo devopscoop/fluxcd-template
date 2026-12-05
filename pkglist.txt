@@ -50,6 +50,10 @@ helm
 # --list-tags JSON
 jq
 
+# kubectl — deploy.sh creates the flux-system namespace with it, and
+# psql-oauth.sh reads the cluster and port-forwards with it
+kubectl
+
 # kubectl-cnpg — AUR; the CloudNativePG kubectl plugin, used in
 # runbooks/connect-cnpg-database.md and runbooks/restore-cnpg-database.md
 kubectl-cnpg
