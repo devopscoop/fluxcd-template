@@ -4,6 +4,15 @@ metadata:
   name: descheduler
   namespace: flux-system
 spec:
+  # On EKS, wait for the AWS Load Balancer Controller. Its mutating webhook
+  # (mservice.elbv2.k8s.aws) intercepts every Service create in the cluster,
+  # so until its pods answer, any app that creates a Service fails to install:
+  # "no endpoints available for service aws-load-balancer-webhook-service".
+  # On a fresh cluster this app raced it, and a failed Helm install stalls.
+# >>> eks: deploy.sh uncomments this block when k8s_platform=eks
+#   dependsOn:
+#     - name: aws-load-balancer-controller
+# <<< eks
   interval: 10m0s
   sourceRef:
     kind: GitRepository
