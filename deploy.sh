@@ -191,7 +191,14 @@ if [[ "${slack_alerts:-false}" == "true" ]]; then
 fi
 
 if [[ "$update_flux" == "true" ]]; then
-  flux-operator install -f "${SCRIPT_DIR}/flux/flux-system/flux-instance.yaml"
+  # Create the flux-system secret BEFORE installing. `flux-operator install`
+  # waits for the FluxInstance to become ready, which includes its first sync,
+  # and the sync pulls this repo with that secret (spec.sync.pullSecret). On a
+  # cluster that has never had Flux, installing first deadlocks: the install
+  # times out waiting for a sync that cannot authenticate, set -e ends the
+  # script, and the secret is never created. The install would create the
+  # namespace, so create it here first; apply keeps that idempotent.
+  kubectl create namespace flux-system --dry-run=client -o yaml | kubectl apply -f -
 
   # --app-private-key-file wants a *plaintext* PEM path. $GITHUB_APP_PRIVATE_KEY
   # holds the decrypted key (variables.sh), so feed it via process substitution
@@ -202,6 +209,8 @@ if [[ "$update_flux" == "true" ]]; then
     --app-id="$GITHUB_APP_ID" \
     --app-installation-id="$GITHUB_APP_INSTALLATION_ID" \
     --app-private-key-file=<(printf '%s\n' "$GITHUB_APP_PRIVATE_KEY")
+
+  flux-operator install -f "${SCRIPT_DIR}/flux/flux-system/flux-instance.yaml"
 fi
 
 if [[ "$bootstrapped" == "false" ]]; then

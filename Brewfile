@@ -40,6 +40,10 @@ brew "helm"
 # --list-tags JSON
 brew "jq"
 
+# kubernetes-cli - kubectl; deploy.sh creates the flux-system namespace with
+# it, and psql-oauth.sh reads the cluster and port-forwards with it
+brew "kubernetes-cli"
+
 # kubectl-cnpg - the CloudNativePG kubectl plugin, used in
 # runbooks/connect-cnpg-database.md and runbooks/restore-cnpg-database.md
 brew "kubectl-cnpg"
