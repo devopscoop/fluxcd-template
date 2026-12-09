@@ -24,9 +24,19 @@ Upstream's `docker run` uses `--network host` to keep overlay and service-mesh n
 Two things do differ from the VPS setup:
 
 - **IPv4 measurements take an extra SNAT hop.** The EKS clusters are IPv6-only on the pod network, so IPv4 traffic leaves through the node's SNAT before it reaches the NAT gateway. Measurements still work; traceroute and mtr may show one extra first hop.
-- **DNS goes through CoreDNS.** The pod's `resolv.conf` points at cluster DNS with search domains and `ndots:5`. DNS measurements that don't name a resolver query CoreDNS rather than the VPC resolver, and resolving a target hostname may try the search-domain expansions first.
+- **DNS goes to a public resolver, not the cluster's.** `values.yaml` sets `dnsPolicy: None` and makes Quad9 (`9.9.9.9`, `2620:fe::fe`) the pod's only resolver. DNS measurements that don't name a resolver, and every target hostname lookup, go there instead of to CoreDNS or the VPC resolver.
 
-If that accuracy ever matters, the fix is `dnsPolicy: Default`, which gives the pod the node's resolver. The chart doesn't expose `dnsPolicy` either, so that means a chart change first.
+The reason is the hostnames themselves. Globalping users submit them, and some are phishing, malware, or DNS-rebinding domains:
+
+- **Through cluster DNS, GuardDuty blames the wrong nodes.** CoreDNS forwards each lookup to the VPC resolver, which AWS GuardDuty watches. It flags the suspicious ones as high-severity findings, such as `Trojan:EC2/PhishingDomainRequest!DNS` and `UnauthorizedAccess:EC2/MetadataDNSRebind`, against the nodes CoreDNS runs on.
+- **Suppressing those findings isn't safe.** Every pod in the cluster resolves through the same CoreDNS nodes, so a suppression rule there would hide real detections too.
+- **`dnsPolicy: Default` doesn't help.** It gives the pod the node's resolver, which is still the VPC resolver, so the findings would only move to the probe's own node.
+
+Bypassing cluster DNS also drops the search domains and `ndots:5`, so a target hostname is no longer tried against the cluster's search domains first. The probe resolves no in-cluster names, so it loses nothing.
+
+`9.9.9.9` and `2620:fe::fe` are Quad9's filtering resolvers. A domain on Quad9's threat list comes back NXDOMAIN, so the probe reports that target as unresolvable. For unfiltered answers, switch to `9.9.9.10` and `2620:fe::10`.
+
+GuardDuty's flow-log findings are separate. A measurement that connects to a known-bad IP address can still raise one against the node the probe runs on.
 
 ## Updates
 
