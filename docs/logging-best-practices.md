@@ -20,7 +20,7 @@ A service complies when both of these hold:
 - Every `LOG-` MUST and MUST NOT is satisfied.
 - Every `LOG-` SHOULD and SHOULD NOT is satisfied, or the deviation is recorded. A deviation is recorded as a comment at the code that deviates, naming the rule and the reason: `// LOG-37 deviation: batch size is at most 3`.
 
-A service's compliance does not depend on the `PLAT-` rules. Where a `LOG-` rule relies on a `PLAT-` rule that does not hold yet, the `LOG-` rule says what the service does in the meantime.
+A service's compliance does not depend on the `PLAT-` rules.
 
 Rule numbers are stable. A rule that is withdrawn keeps its number, marked as withdrawn, and the number is not reused.
 
@@ -39,7 +39,7 @@ Levels are the six severities of the [OpenTelemetry Logs Data Model](https://ope
 
 **LOG-01.** A service MUST log only at these six levels, and MUST write the level name exactly as in the table, in capitals.
 
-The model has four numbers per level (`INFO2`, `ERROR3`, ...). We use only the first of each range. A number of 17 or higher means an error, which is what error-rate queries and alerts filter on.
+A `SeverityNumber` of 17 or higher means an error. Queries and alerts that span many sources filter on the number, because sources spell level names differently.
 
 **LOG-02.** The level of a line MUST reflect the impact of the event, as described in the table and the definitions below. A line MUST NOT be logged at a higher level to make it stand out.
 
@@ -180,14 +180,14 @@ Grafana's links between a log line and its trace in Tempo match on the key named
 
 ### Identity comes from the platform
 
-**LOG-17.** A service MUST NOT put its own name, version, environment, pod, or host in a log line. Until PLAT-02 holds, a service MUST instead set `service.name`, and SHOULD set `service.version`, once where the logger is constructed.
+**LOG-17.** A service MUST NOT put its own name, version, environment, pod, or host in a log line.
 
 The collector attaches identity as resource attributes:
 
 | Field | Source |
 | --- | --- |
-| `service.name` | Pod label `app.kubernetes.io/name` |
-| `service.version` | Pod label `app.kubernetes.io/version` |
+| `service.name` | The pod's `app.kubernetes.io` labels, or the workload's name without them |
+| `service.version` | Pod label `app.kubernetes.io/version`, or the image tag without it |
 | `k8s.namespace.name`, `k8s.pod.name`, `k8s.container.name` | The collector's Kubernetes metadata |
 
 There is no environment field. Each environment has its own cluster and its own stores.
@@ -299,15 +299,15 @@ Redaction is a backstop, not the control. Log opaque IDs and look the rest up wh
 
 ## Platform rules
 
-These rules are about this repo, not about a service. The field rules above assume PLAT-01 to PLAT-06, and this template does not ship them yet.
+These rules are about this repo, not about a service. The field rules above assume PLAT-01 to PLAT-06. The collector as shipped satisfies PLAT-02. This template does not ship the others yet.
 
 **PLAT-01.** The collector MUST parse JSON bodies at ingest, so that every top-level key becomes a VictoriaLogs field and `msg` becomes `_msg`. `apps/otel-collector/README.md` describes the `transform` processor route.
 
-**PLAT-02.** The collector MUST set `service.name` and `service.version` on tailed logs from the pod labels. `service.name` MUST be the same string in logs, traces (`OTEL_SERVICE_NAME`), and metrics.
+**PLAT-02.** The collector MUST set `service.name` and `service.version` on tailed logs from the pod's metadata. `service.name` MUST be the same string in logs, traces (`OTEL_SERVICE_NAME`), and metrics.
 
 **PLAT-03.** The VictoriaLogs stream fields MUST be an explicit short list (`k8s.namespace.name`, `k8s.pod.name`, `k8s.container.name`, `service.name`), not every resource attribute. A high-cardinality field MUST NOT be a stream field.
 
-**PLAT-04.** The collector MUST map `level` to both `SeverityText` and `SeverityNumber`, and VictoriaLogs MUST store the number.
+**PLAT-04.** The collector MUST map `level` to both `SeverityText` and `SeverityNumber`. VictoriaLogs stores the number as `severity_number`, which is `0` on every line until the collector sets it.
 
 **PLAT-05.** Grafana MUST link the two datasources on `trace_id`: a derived field on VictoriaLogs that opens Tempo, and a trace-to-logs query on Tempo that opens VictoriaLogs.
 
