@@ -168,6 +168,10 @@ To deploy an application with a Helm chart:
 
 1. Commit and push your changes, and your app should deploy.
 
+## Logging standard
+
+[docs/logging-best-practices.md](docs/logging-best-practices.md) is the standard for how services running on this stack should log: levels, JSON format, field names, and what the collector and VictoriaLogs do with a line. It doubles as a checklist for auditing a service's logging.
+
 ## Promoting changes to other environments
 
 This template assumes one git repo per cluster. The recommended multi-environment setup:
