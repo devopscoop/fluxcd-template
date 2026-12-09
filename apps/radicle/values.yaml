@@ -1,5 +1,5 @@
-# dyff between <(yq . <(helm show values oci://registry.gitlab.com/devopscoop/charts/app --version 1.1.0)) <(yq eval '. * load("values.yaml")' <(helm show values oci://registry.gitlab.com/devopscoop/charts/app --version 1.1.0))
-# vim -O <(helm show values oci://registry.gitlab.com/devopscoop/charts/app --version 1.1.0) values.yaml
+# dyff between <(yq . <(helm show values oci://registry.gitlab.com/devopscoop/charts/app --version 1.2.0)) <(yq eval '. * load("values.yaml")' <(helm show values oci://registry.gitlab.com/devopscoop/charts/app --version 1.2.0))
+# vim -O <(helm show values oci://registry.gitlab.com/devopscoop/charts/app --version 1.2.0) values.yaml
 
 # A Radicle seed node: `radicle-node` from the Heartwood stack, replicating and
 # serving repos over the Radicle p2p protocol on TCP 8776. See README.md in this
