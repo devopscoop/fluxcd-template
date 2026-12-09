@@ -6,7 +6,7 @@ It is also written to be used as an audit checklist. Point Claude at this file a
 
 ## The short version
 
-1. Use five levels: `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`. The level reflects impact, not how much you care.
+1. Use the six OpenTelemetry severities: `TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`. The level reflects impact, not how much you care.
 2. Emit one JSON object per line to stdout. Never write log files from the app.
 3. Put variable data in fields, not in the message string.
 4. Log an error once, where it is handled.
@@ -15,22 +15,31 @@ It is also written to be used as an audit checklist. Point Claude at this file a
 
 ## Levels
 
-[RFC 5424](https://datatracker.ietf.org/doc/html/rfc5424#section-6.2.1) lists eight severities and defines none of them beyond a one-line label. That is too many to apply consistently. We use five.
+Levels are the six severities of the [OpenTelemetry Logs Data Model](https://opentelemetry.io/docs/specs/otel/logs/data-model/#field-severitynumber), with its names and numbers. The model gives each a one-line meaning. The rest of this section says how we apply them.
 
-| Level | Meaning | Does anyone need to act? | On in production |
-| --- | --- | --- | --- |
-| `DEBUG` | Detail a developer needs to diagnose a problem | No | No (switchable at runtime) |
-| `INFO` | Normal lifecycle and business events | No | Yes |
-| `WARN` | Unexpected or degraded, but handled | Eventually, if it recurs | Yes |
-| `ERROR` | An operation failed; the process is still running | Yes | Yes |
-| `FATAL` | The process cannot continue | Yes, now | Yes |
+| Level | `SeverityNumber` | Meaning | Does anyone need to act? | On in production |
+| --- | --- | --- | --- | --- |
+| `TRACE` | 1 | Fine-grained, step-by-step detail | No | Never |
+| `DEBUG` | 5 | Detail a developer needs to diagnose a problem | No | No (switchable at runtime) |
+| `INFO` | 9 | Normal lifecycle and business events | No | Yes |
+| `WARN` | 13 | Unexpected or degraded, but handled | Eventually, if it recurs | Yes |
+| `ERROR` | 17 | An operation failed; the process is still running | Yes | Yes |
+| `FATAL` | 21 | The process cannot continue | Yes, now | Yes |
+
+The model has four numbers per level (`INFO2`, `ERROR3`, ...). We use only the first of each range. A number of 17 or higher means an error, which is what error-rate queries and alerts filter on.
 
 Choosing a level:
 
-- Nobody needs to act: `INFO` or `DEBUG`.
+- Nobody needs to act: `INFO`, `DEBUG`, or `TRACE`.
 - Someone should look eventually: `WARN`.
 - Something that was asked for did not happen: `ERROR`.
 - The service is dead: `FATAL`.
+
+### TRACE
+
+Step-by-step execution detail: function entry and exit, loop iterations, raw payloads. The volume is enormous and it is where sensitive data leaks most easily.
+
+`TRACE` is never enabled in a deployed environment. It exists for a local session. For timing across calls, use distributed tracing instead.
 
 ### DEBUG
 
@@ -70,13 +79,15 @@ Examples: cannot bind to the port, a required secret or config value is missing 
 
 A `FATAL` line is followed immediately by a non-zero exit. These are rare and can page directly.
 
-### Levels we do not use
+### Other level names
 
-- **`TRACE`**: Use `DEBUG`. If you need function entry and exit or raw payloads, use a debugger or distributed tracing. If a framework forces `TRACE` on you, it is never enabled outside a local session.
-- **`NOTICE`, `ALERT`, `EMERGENCY`**: Map to `INFO`, `FATAL`, and `FATAL`.
-- **`CRITICAL`, `PANIC`**: The same thing as `FATAL`. Emit `FATAL`.
+Services emit only the six names above. When a library or a third-party component uses another name, map it as the data model's [example mappings](https://opentelemetry.io/docs/specs/otel/logs/data-model-appendix/#appendix-b-severitynumber-example-mappings) do:
 
-Level names are written in capitals in this document. On the wire, `level` is lowercase, and `WARN` is spelled `warning`. Existing alerts and dashboards filter on those spellings.
+- **`NOTICE`**: `INFO`.
+- **`ALERT`, `PANIC`, and syslog's `CRITICAL`**: `ERROR`.
+- **`EMERGENCY`**: `FATAL`.
+
+On the wire, `level` is the name exactly as written here, in capitals. The data model calls this `SeverityText`, the level as the source wrote it, and says to compare levels by `SeverityNumber`, not by text.
 
 ### Rules that apply at every level
 
@@ -101,7 +112,7 @@ Keep a line under 16 KB. The container runtime splits longer lines into parts, a
 
 The otel-collector DaemonSet tails pod stdout and ships to VictoriaLogs (`apps/otel-collector/values.yaml`). For a JSON line it:
 
-- Reads `level` (or `severity`, `lvl`) into `severity_text`, lowercased, with `warn` folded into `warning`.
+- Reads `level` (or `severity`, `lvl`) into `severity_text`. It lowercases the value and folds `warn` into `warning`, so the stored text is `warning` even though the app wrote `WARN`.
 - Adds `k8s.namespace.name`, `k8s.pod.name`, `k8s.container.name`, and the owning workload as resource attributes. These become the VictoriaLogs stream fields.
 - Ships the rest of the object as the log body. Until the collector parses it at ingest (see [Platform prerequisites](#platform-prerequisites)), queries reach the other keys with `| unpack_json`.
 
@@ -110,6 +121,21 @@ Three consequences:
 - App fields are ordinary fields, not stream fields, so high-cardinality IDs are safe to log.
 - A non-JSON line gets a guessed level and no fields. Plain-text logging from a service is a bug.
 - The node's log file is the buffer. If the collector is down or shedding load, tailed logs are delayed, not lost. Logs pushed over OTLP would be dropped, so services log to stdout and push only traces and metrics.
+
+### How a line maps to the OpenTelemetry log record
+
+The collector turns each line into a log record of the [OpenTelemetry Logs Data Model](https://opentelemetry.io/docs/specs/otel/logs/data-model/). The JSON keys in this document are chosen to map onto its fields one to one:
+
+| JSON key | Log record field |
+| --- | --- |
+| `time` | `Timestamp` |
+| `level` | `SeverityText`, and `SeverityNumber` from the table in [Levels](#levels) |
+| `msg` | `Body` |
+| `trace_id`, `span_id`, `trace_flags` | `TraceId`, `SpanId`, `TraceFlags` |
+| Every other key | `Attributes` |
+| Nothing: the collector sets it | `Resource`, `ObservedTimestamp` |
+
+Services do not set `InstrumentationScope` or `EventName`.
 
 ### Naming: OpenTelemetry semantic conventions
 
@@ -124,7 +150,7 @@ Every line the app emits has these, with exactly these names:
 | Field | Value |
 | --- | --- |
 | `time` | RFC 3339, UTC, with sub-second precision |
-| `level` | One of `debug`, `info`, `warning`, `error`, `fatal`, lowercase |
+| `level` | One of `TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL` |
 | `msg` | A constant, human-readable string |
 
 Every line inside a traced operation also has:
@@ -133,8 +159,9 @@ Every line inside a traced operation also has:
 | --- | --- |
 | `trace_id` | 32 lowercase hex characters, from the active span |
 | `span_id` | 16 lowercase hex characters, from the active span |
+| `trace_flags` | 2 lowercase hex characters (`01` when sampled). Optional |
 
-Grafana's links between a log line and its trace in Tempo match on the field named exactly `trace_id`. A different spelling or format breaks the link. The logger adds both fields from the context; call sites never do.
+Grafana's links between a log line and its trace in Tempo match on the field named exactly `trace_id`. A different spelling or format breaks the link. The logger adds these fields from the context; call sites never do.
 
 ### Identity comes from the platform
 
@@ -174,7 +201,7 @@ Request-scoped fields are bound to the logger once at the top of a unit of work 
 ### Field conventions
 
 - Names are lowercase, namespaced with dots, with `snake_case` inside a segment (`http.response.status_code`).
-- A field name has one type everywhere. `user_id` is never a string in one service and a number in another.
+- A field name has one type everywhere. `user.id` is never a string in one service and a number in another.
 - Units go in the name: `duration_ms`, `size_bytes`, `ttl_seconds`.
 - Numbers are numbers and booleans are booleans, not strings.
 - Field values are bounded. Do not log whole request bodies, full result sets, or unbounded lists. Log a count and the first few IDs.
@@ -186,7 +213,7 @@ The message is a constant string that describes the event. Everything variable g
 
 ```text
 Bad:   "User 4182 uploaded report.pdf (2.1MB) in 340ms"
-Good:  message="file uploaded"  user_id="4182"  file_name="report.pdf"  size_bytes=2202009  duration_ms=340
+Good:  msg="file uploaded"  user.id="4182"  file.name="report.pdf"  file.size=2202009  duration_ms=340
 ```
 
 A constant message can be searched for, grouped, counted, and traced back to one line of code. An interpolated message can do none of these.
@@ -233,13 +260,13 @@ Log opaque IDs instead and look the rest up when needed. Configure redaction in 
 - `FATAL` can page directly.
 - Never alert on `WARN`. Dashboards and periodic review are the right place for it.
 - Alert from metrics by default. Log-content alerts (`VMRule` groups with `type: vlogs`) are for events that have no metric.
-- A log-content alert filters on `service`, `level`, and fields. It may match a whole constant message. It never extracts a value out of message text; that value should be a field.
+- A log-content alert filters on `service.name`, severity, and fields. It may match a whole constant message. It never extracts a value out of message text; that value should be a field.
 
 ## Implementation
 
 - One logging library per language, configured in one shared place per service. No `print`, `console.log`, `fmt.Println`, or `System.out` in service code.
-- The logger is configured once at startup. Level comes from `LOG_LEVEL` and defaults to `info` when unset.
-- Go services use the standard library's `log/slog` with a JSON handler. Each language has one shared logging package that sets the format, the level, and the trace fields; services use it and nothing else.
+- The logger is configured once at startup. Level comes from `LOG_LEVEL` and defaults to `INFO` when unset.
+- Go services use the standard library's `log/slog` with a JSON handler. `slog` has no `TRACE` or `FATAL`, so the shared package defines them as `slog.Level(-8)` and `slog.Level(12)` and prints all six names as written in this document. Each language has one shared logging package that sets the format, the level, and the trace fields; services use it and nothing else.
 - Libraries and shared packages accept a logger or use the context logger. They never configure logging themselves.
 - Third-party libraries are routed through the same logger and format, and noisy ones are capped at `WARN`.
 - At startup, log one `INFO` line with the version and the non-secret config that matters. At shutdown, log one `INFO` line with the reason.
@@ -251,7 +278,7 @@ This document assumes six things that this template does not ship yet. Check the
 1. The collector parses JSON bodies at ingest: every top-level key becomes a VictoriaLogs field, and `msg` becomes `_msg`. `apps/otel-collector/README.md` describes the `transform` processor route.
 2. The collector sets `service.name` and `service.version` on tailed logs from the pod labels.
 3. The VictoriaLogs stream fields are an explicit short list (`k8s.namespace.name`, `k8s.pod.name`, `k8s.container.name`, `service.name`), not every resource attribute.
-4. The collector maps `level` to both the severity text and the severity number.
+4. The collector maps `level` to both `SeverityText` and `SeverityNumber`, and VictoriaLogs stores the number.
 5. Grafana links the two datasources on `trace_id`: a derived field on VictoriaLogs that opens Tempo, and a trace-to-logs query on Tempo that opens VictoriaLogs.
 6. Log-content alerts have a vmalert whose datasource is VictoriaLogs. The stack's vmalert queries VictoriaMetrics and cannot evaluate LogsQL.
 
@@ -268,7 +295,7 @@ When asked to bring a repo in line with this document:
    - Does it leak a secret, PII, or customer content?
    - Is the error logged once, with the error object?
    - Is it in a hot path or a loop? Should it be a metric?
-4. **Remove** unused levels (`TRACE`, `CRITICAL`, `NOTICE`), duplicate log-and-rethrow lines, and logs that only count things.
+4. **Remove** level names outside the six (`CRITICAL`, `NOTICE`, `PANIC`), duplicate log-and-rethrow lines, and logs that only count things.
 5. **Report** what changed, grouped by the rule that drove it. List separately anything that changes behavior: lines removed, levels lowered below the production threshold, and any message or field that an existing alert, dashboard, or saved query depends on.
 
 Do not change messages or field names that alerts or dashboards query without calling it out. Search `apps/` in this repo for the old strings first: VMRules, Grafana dashboards, and the collector's transform and filter processors all match on field names and message text.
