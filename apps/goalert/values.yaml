@@ -1,5 +1,5 @@
-# dyff between <(yq . <(helm show values oci://registry.gitlab.com/devopscoop/charts/app --version 0.11.1)) <(yq eval '. * load("values.yaml")' <(helm show values oci://registry.gitlab.com/devopscoop/charts/app --version 0.11.1))
-# vim -O <(helm show values oci://registry.gitlab.com/devopscoop/charts/app --version 0.11.1) values.yaml
+# dyff between <(yq . <(helm show values oci://registry.gitlab.com/devopscoop/charts/app --version 1.1.0)) <(yq eval '. * load("values.yaml")' <(helm show values oci://registry.gitlab.com/devopscoop/charts/app --version 1.1.0))
+# vim -O <(helm show values oci://registry.gitlab.com/devopscoop/charts/app --version 1.1.0) values.yaml
 
 # GoAlert on the generic devopscoop app chart. All state lives in Postgres
 # (db-cluster.yaml); this workload is a stateless Deployment (the chart
