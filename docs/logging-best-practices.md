@@ -1,21 +1,32 @@
 # Logging Best Practices
 
-This is the standard for how our services log. It is opinionated on purpose: where there are several reasonable choices, it picks one so that every service looks the same to the person (or agent) reading its logs.
+This is the standard for how services running on this stack log. It is opinionated on purpose: where there are several reasonable choices, it picks one so that every service looks the same to the person or agent reading its logs.
 
-It is also written to be used as an audit checklist. Point Claude at this file and a repo, and ask it to bring the repo in line. The [audit procedure](#auditing-a-service-against-this-doc) at the end says how.
+It is written to be checked against. To audit a service, give an agent this document and the service's repo, and ask it to make the service comply. The [audit procedure](#auditing-a-service) says what that involves.
 
-## The short version
+## Conformance
 
-1. Use the six OpenTelemetry severities: `TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`. The level reflects impact, not how much you care.
-2. Emit one JSON object per line to stdout. Never write log files from the app.
-3. Put variable data in fields, not in the message string.
-4. Log an error once, where it is handled.
-5. Never log secrets, tokens, or PII, at any level.
-6. Count things with metrics, not log lines.
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT, and MAY in this document are to be interpreted as described in BCP 14 ([RFC 2119](https://datatracker.ietf.org/doc/html/rfc2119), [RFC 8174](https://datatracker.ietf.org/doc/html/rfc8174)) when, and only when, they appear in all capitals.
+
+Every requirement is a numbered rule. Text that is not part of a numbered rule explains or gives examples, and is not a requirement.
+
+| Prefix | Applies to | Checked in |
+| --- | --- | --- |
+| `LOG-` | Application code | The service's repo |
+| `PLAT-` | The collector, the log store, Grafana, and alert rules | This repo |
+
+A service complies when both of these hold:
+
+- Every `LOG-` MUST and MUST NOT is satisfied.
+- Every `LOG-` SHOULD and SHOULD NOT is satisfied, or the deviation is recorded. A deviation is recorded as a comment at the code that deviates, naming the rule and the reason: `// LOG-37 deviation: batch size is at most 3`.
+
+A service's compliance does not depend on the `PLAT-` rules. Where a `LOG-` rule relies on a `PLAT-` rule that does not hold yet, the `LOG-` rule says what the service does in the meantime.
+
+Rule numbers are stable. A rule that is withdrawn keeps its number, marked as withdrawn, and the number is not reused.
 
 ## Levels
 
-Levels are the six severities of the [OpenTelemetry Logs Data Model](https://opentelemetry.io/docs/specs/otel/logs/data-model/#field-severitynumber), with its names and numbers. The model gives each a one-line meaning. The rest of this section says how we apply them.
+Levels are the six severities of the [OpenTelemetry Logs Data Model](https://opentelemetry.io/docs/specs/otel/logs/data-model/#field-severitynumber), with its names and numbers. The model gives each a one-line meaning. This section says how we apply them.
 
 | Level | `SeverityNumber` | Meaning | Does anyone need to act? | On in production |
 | --- | --- | --- | --- | --- |
@@ -26,7 +37,11 @@ Levels are the six severities of the [OpenTelemetry Logs Data Model](https://ope
 | `ERROR` | 17 | An operation failed; the process is still running | Yes | Yes |
 | `FATAL` | 21 | The process cannot continue | Yes, now | Yes |
 
+**LOG-01.** A service MUST log only at these six levels, and MUST write the level name exactly as in the table, in capitals.
+
 The model has four numbers per level (`INFO2`, `ERROR3`, ...). We use only the first of each range. A number of 17 or higher means an error, which is what error-rate queries and alerts filter on.
+
+**LOG-02.** The level of a line MUST reflect the impact of the event, as described in the table and the definitions below. A line MUST NOT be logged at a higher level to make it stand out.
 
 Choosing a level:
 
@@ -39,27 +54,27 @@ Choosing a level:
 
 Step-by-step execution detail: function entry and exit, loop iterations, raw payloads. The volume is enormous and it is where sensitive data leaks most easily.
 
-`TRACE` is never enabled in a deployed environment. It exists for a local session. For timing across calls, use distributed tracing instead.
+**LOG-03.** `TRACE` MUST NOT be enabled in a deployed environment.
 
 ### DEBUG
 
 Information that helps a developer and is noise to an operator: intermediate values, cache hit or miss decisions, which branch was taken, config values resolved at startup, the SQL query being issued.
 
-`DEBUG` is off in production by default. It must be possible to turn it on per service (ideally per module) at runtime, without a redeploy.
+**LOG-04.** `DEBUG` MUST be off by default in production. It SHOULD be possible to turn it on for one service at runtime, without a redeploy.
 
 ### INFO
 
 Normal, expected events at the business or lifecycle level. A reader should be able to follow the story of the service from `INFO` alone.
 
-Examples: service started or stopped (with version and key config), listening on a port, job started or completed with a duration, user signed up, migration applied, scheduled task ran.
+Examples: service started or stopped, listening on a port, job started or completed with a duration, user signed up, migration applied, scheduled task ran.
 
-If a line fires on every request in a high-throughput path, it is `DEBUG`, or it belongs in metrics or traces. The one exception is the access log: one line per request, emitted by middleware, never by handlers.
+**LOG-05.** A line that is emitted on every request in a high-throughput path SHOULD NOT be at `INFO` or above. It SHOULD be at `DEBUG`, or be a metric or a span. The access log is the exception: middleware MAY emit one `INFO` line per request, and handlers MUST NOT emit their own.
 
 ### WARN
 
 Something unexpected or degraded happened, and the system handled it and kept going.
 
-Examples: a retry succeeded after a transient failure, a fallback to a default because a config value was missing, a deprecated API or flag was used, a limit is being approached (disk 85% full, connection pool nearly exhausted), a dependency responded slowly, a request was rejected for bad input in a way that suggests a client bug.
+Examples: a retry succeeded after a transient failure, a fallback to a default because a config value was missing, a deprecated API or flag was used, a limit is being approached (disk 85% full, connection pool nearly exhausted), a dependency responded slowly.
 
 A `WARN` never needs immediate action. If every occurrence needs action, it is an `ERROR`. If nobody would ever act on it, it is `INFO`.
 
@@ -69,7 +84,7 @@ An operation failed and the system could not do what was asked, but the process 
 
 Examples: an unhandled exception in a request handler, a database write that failed after retries, a downstream 5xx with no fallback, a message sent to a dead-letter queue.
 
-Every `ERROR` carries the error itself and enough identifiers to find the affected request and entity. Error-rate alerts are built on this level, so a false `ERROR` costs someone's attention.
+Error-rate alerts are built on this level, so a false `ERROR` costs someone's attention.
 
 ### FATAL
 
@@ -77,36 +92,43 @@ The process, or a core subsystem, cannot continue and is about to exit.
 
 Examples: cannot bind to the port, a required secret or config value is missing at startup, the database is unreachable at boot with no way to proceed, data corruption detected.
 
-A `FATAL` line is followed immediately by a non-zero exit. These are rare and can page directly.
+**LOG-06.** A `FATAL` line MUST be followed immediately by a non-zero exit. A line that is not followed by an exit MUST NOT be logged at `FATAL`.
+
+### Common cases
+
+**LOG-07.** A response of 5xx MUST be logged at `ERROR`. A 4xx caused by the client's input MUST NOT be logged at `ERROR`. It SHOULD be `INFO`, or `WARN` when it suggests a client bug or abuse.
+
+**LOG-08.** An expected outcome MUST NOT be logged at `ERROR`. A lookup that often misses, a cancelled request, and a failed login are `INFO` or `DEBUG`.
+
+**LOG-09.** For a retried operation, each failed attempt SHOULD be `DEBUG`, a success after retrying SHOULD be `WARN`, and giving up SHOULD be `ERROR`.
 
 ### Other level names
 
-Services emit only the six names above. When a library or a third-party component uses another name, map it as the data model's [example mappings](https://opentelemetry.io/docs/specs/otel/logs/data-model-appendix/#appendix-b-severitynumber-example-mappings) do:
+**LOG-10.** When a library or framework uses a level name outside the six, the service MUST map it as the data model's [example mappings](https://opentelemetry.io/docs/specs/otel/logs/data-model-appendix/#appendix-b-severitynumber-example-mappings) do:
 
-- **`NOTICE`**: `INFO`.
-- **`ALERT`, `PANIC`, and syslog's `CRITICAL`**: `ERROR`.
-- **`EMERGENCY`**: `FATAL`.
+- `NOTICE`: `INFO`.
+- `ALERT`, `PANIC`, and syslog's `CRITICAL`: `ERROR`.
+- `EMERGENCY`: `FATAL`.
 
-On the wire, `level` is the name exactly as written here, in capitals. The data model calls this `SeverityText`, the level as the source wrote it, and says to compare levels by `SeverityNumber`, not by text.
-
-### Rules that apply at every level
-
-- **Level reflects impact.** Do not log at `ERROR` to make a line stand out.
-- **Client mistakes are not our errors.** A 4xx caused by bad input is `INFO` (or `WARN` if it looks like a client bug or abuse). A 5xx is `ERROR`.
-- **Expected outcomes are not errors.** "Not found" on a lookup that often misses, a cancelled request, and a failed login are all `INFO` or `DEBUG`.
-- **Retries:** each failed attempt is `DEBUG`, a success after retrying is `WARN`, and giving up is `ERROR`.
+The data model calls the level name `SeverityText`, the level as the source wrote it, and says to compare levels by `SeverityNumber`, not by text.
 
 ## Format
 
 ### JSON, one object per line, to stdout
 
-Every service emits newline-delimited JSON to stdout in every deployed environment. The platform collects, ships, and rotates. The app does not write log files, ship logs over the network, or manage rotation.
+**LOG-11.** In every deployed environment, a service MUST write its logs to stdout as one JSON object per line. It MUST NOT write log files, send logs over the network, or manage rotation.
 
-A human-readable text format is fine for local development, selected by config. JSON is the default, so a service that is misconfigured in production still emits parseable logs.
+The platform collects, ships, and rotates. The node's log file is the buffer: if the collector is down or shedding load, tailed logs are delayed, not lost. Logs pushed over OTLP would be dropped, so services push only traces and metrics.
 
-Multi-line output is a bug. Stack traces go in a single string field.
+**LOG-12.** JSON MUST be the default format. A human-readable text format MAY be selected by configuration for local development.
 
-Keep a line under 16 KB. The container runtime splits longer lines into parts, and the collector truncates what it reassembles at 1 MiB.
+With JSON as the default, a service that is misconfigured in production still emits parseable logs.
+
+**LOG-13.** One log entry MUST be exactly one line. A stack trace MUST be a single string field.
+
+**LOG-14.** A line SHOULD be under 16 KB.
+
+The container runtime splits longer lines into parts, and the collector truncates what it reassembles at 1 MiB.
 
 ### What the pipeline does with a line
 
@@ -114,13 +136,12 @@ The otel-collector DaemonSet tails pod stdout and ships to VictoriaLogs (`apps/o
 
 - Reads `level` (or `severity`, `lvl`) into `severity_text`. It lowercases the value and folds `warn` into `warning`, so the stored text is `warning` even though the app wrote `WARN`.
 - Adds `k8s.namespace.name`, `k8s.pod.name`, `k8s.container.name`, and the owning workload as resource attributes. These become the VictoriaLogs stream fields.
-- Ships the rest of the object as the log body. Until the collector parses it at ingest (see [Platform prerequisites](#platform-prerequisites)), queries reach the other keys with `| unpack_json`.
+- Ships the rest of the object as the log body. Until PLAT-01 holds, queries reach the other keys with `| unpack_json`.
 
-Three consequences:
+Two consequences:
 
 - App fields are ordinary fields, not stream fields, so high-cardinality IDs are safe to log.
-- A non-JSON line gets a guessed level and no fields. Plain-text logging from a service is a bug.
-- The node's log file is the buffer. If the collector is down or shedding load, tailed logs are delayed, not lost. Logs pushed over OTLP would be dropped, so services log to stdout and push only traces and metrics.
+- A non-JSON line gets a guessed level and no fields.
 
 ### How a line maps to the OpenTelemetry log record
 
@@ -137,35 +158,31 @@ The collector turns each line into a log record of the [OpenTelemetry Logs Data 
 
 Services do not set `InstrumentationScope` or `EventName`.
 
-### Naming: OpenTelemetry semantic conventions
+### Required keys
 
-Field names follow the [OpenTelemetry semantic conventions](https://opentelemetry.io/docs/specs/semconv/). The collector, Tempo, and the Kubernetes metadata on every line already use them, so a log line, a span, and a metric describe the same thing with the same name. A filter such as `http.route` or `service.name` then works across all three signals.
+**LOG-15.** Every line MUST have these keys, with exactly these names:
 
-Keys are written flat with dots (`"http.route": "/users/:id"`), not as nested objects.
-
-### Required fields
-
-Every line the app emits has these, with exactly these names:
-
-| Field | Value |
+| Key | Value |
 | --- | --- |
 | `time` | RFC 3339, UTC, with sub-second precision |
 | `level` | One of `TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL` |
-| `msg` | A constant, human-readable string |
+| `msg` | A constant, human-readable string (see LOG-24) |
 
-Every line inside a traced operation also has:
+**LOG-16.** Every line emitted while a span is active MUST have `trace_id` and `span_id`. It MAY have `trace_flags`. The logger MUST add these from the context. Call sites MUST NOT add them.
 
-| Field | Value |
+| Key | Value |
 | --- | --- |
 | `trace_id` | 32 lowercase hex characters, from the active span |
 | `span_id` | 16 lowercase hex characters, from the active span |
-| `trace_flags` | 2 lowercase hex characters (`01` when sampled). Optional |
+| `trace_flags` | 2 lowercase hex characters (`01` when sampled) |
 
-Grafana's links between a log line and its trace in Tempo match on the field named exactly `trace_id`. A different spelling or format breaks the link. The logger adds these fields from the context; call sites never do.
+Grafana's links between a log line and its trace in Tempo match on the key named exactly `trace_id`. A different spelling or format breaks the link.
 
 ### Identity comes from the platform
 
-The app does not put its own name, version, environment, pod, or host in a log line. The collector attaches them as resource attributes:
+**LOG-17.** A service MUST NOT put its own name, version, environment, pod, or host in a log line. Until PLAT-02 holds, a service MUST instead set `service.name`, and SHOULD set `service.version`, once where the logger is constructed.
+
+The collector attaches identity as resource attributes:
 
 | Field | Source |
 | --- | --- |
@@ -173,15 +190,17 @@ The app does not put its own name, version, environment, pod, or host in a log l
 | `service.version` | Pod label `app.kubernetes.io/version` |
 | `k8s.namespace.name`, `k8s.pod.name`, `k8s.container.name` | The collector's Kubernetes metadata |
 
-`service.name` must be the same string in logs, traces (`OTEL_SERVICE_NAME`), and metrics. That one value is what ties the three signals together.
-
 There is no environment field. Each environment has its own cluster and its own stores.
 
-### Contextual fields
+### Field names
 
-Use these names when the data exists. Do not invent synonyms.
+**LOG-18.** Where the [OpenTelemetry semantic conventions](https://opentelemetry.io/docs/specs/semconv/) define a name for a piece of data, a service MUST use that name. It MUST NOT use a synonym.
 
-| Field | Value |
+The collector, Tempo, and the Kubernetes metadata on every line already use these names, so a log line, a span, and a metric describe the same thing with the same name. A filter such as `http.route` or `service.name` then works across all three signals.
+
+The names that come up most:
+
+| Key | Value |
 | --- | --- |
 | `http.request.method` | `GET`, `POST`, ... |
 | `http.route` | The route template (`/users/:id`) |
@@ -192,24 +211,20 @@ Use these names when the data exists. Do not invent synonyms.
 | `exception.type`, `exception.message`, `exception.stacktrace` | The error's type, its message, and the stack as one string |
 | `error.type` | A low-cardinality class of failure (`timeout`, `conflict`), for grouping |
 | `user.id` | Opaque internal ID only, never an email or name |
-| `duration_ms` | A number, in milliseconds |
 
-Where a semantic convention exists, use it. Where none does, name domain IDs `<entity>.id` (`organization.id`, `job.id`, `execution.id`), following `user.id` and `session.id`.
+**LOG-19.** Where no convention exists, a name MUST be lowercase, namespaced with dots, with `snake_case` inside a segment. The ID of a domain entity SHOULD be named `<entity>.id` (`organization.id`, `job.id`), following `user.id` and `session.id`. A unit SHOULD be part of the name (`duration_ms`, `ttl_seconds`).
 
-Request-scoped fields are bound to the logger once at the top of a unit of work and carried through the context. Handlers never pass them by hand.
+**LOG-20.** Keys MUST be written flat with dots (`"http.route": "/users/:id"`), not as nested objects.
 
-### Field conventions
+**LOG-21.** A key MUST have one type everywhere it is used. Numbers MUST be JSON numbers and booleans MUST be JSON booleans, not strings.
 
-- Names are lowercase, namespaced with dots, with `snake_case` inside a segment (`http.response.status_code`).
-- A field name has one type everywhere. `user.id` is never a string in one service and a number in another.
-- Units go in the name: `duration_ms`, `size_bytes`, `ttl_seconds`.
-- Numbers are numbers and booleans are booleans, not strings.
-- Field values are bounded. Do not log whole request bodies, full result sets, or unbounded lists. Log a count and the first few IDs.
-- High-cardinality values (IDs, URLs) go in fields, never in the message, and never become index labels in the log store.
+**LOG-22.** A value MUST be bounded in size. A service MUST NOT log an unbounded list or a full result set. It SHOULD log a count and the first few IDs.
+
+**LOG-23.** Fields that belong to a unit of work (a request, a job, a message) MUST be bound to the logger once, at the top of that unit, and carried through the context. Call sites SHOULD NOT pass them by hand.
 
 ### Messages
 
-The message is a constant string that describes the event. Everything variable goes in fields.
+**LOG-24.** The message MUST be a constant string. Variable data MUST go in fields. A log call MUST NOT build its message with string formatting, concatenation, or interpolation.
 
 ```text
 Bad:   "User 4182 uploaded report.pdf (2.1MB) in 340ms"
@@ -218,84 +233,108 @@ Good:  msg="file uploaded"  user.id="4182"  file.name="report.pdf"  file.size=22
 
 A constant message can be searched for, grouped, counted, and traced back to one line of code. An interpolated message can do none of these.
 
-- Write messages in lowercase, without trailing punctuation, in past tense for things that happened: `"job completed"`, `"payment declined"`, `"cache miss"`.
-- Say what happened, not where the code is. `"in handleUpload"` is not a message.
-- No string formatting, concatenation, or f-strings in a log call.
+**LOG-25.** A message SHOULD be lowercase, without trailing punctuation, and in the past tense for things that happened (`"job completed"`, `"payment declined"`). It SHOULD say what happened, not where the code is.
 
 ## Errors
 
-- **Log once, where the error is handled.** Layers that cannot handle an error wrap it with context and return or rethrow it. They do not log it. Logging and rethrowing at every layer produces the same failure five times.
-- **Pass the error object to the logger.** Do not stringify it into the message. The logger fills in `exception.type`, `exception.message`, and `exception.stacktrace`.
-- **Include what the operator needs to reproduce it:** the IDs of the request and the entity, the operation, and the dependency that failed.
-- **Do not swallow errors silently.** An empty `catch` or an ignored error return is a bug. If ignoring it is correct, log at `DEBUG` and say why in a comment.
-- **Top-level handlers log unhandled errors at `ERROR`** with a stack trace, once, in middleware.
+**LOG-26.** An error MUST be logged once, where it is handled. A layer that cannot handle an error MUST NOT log it. It wraps the error with context and returns or rethrows it.
+
+Logging and rethrowing at every layer produces the same failure several times.
+
+**LOG-27.** An `ERROR` line MUST carry the error and enough identifiers to find the affected request and entity. The error object MUST be passed to the logger, which fills in `exception.type`, `exception.message`, and `exception.stacktrace`. The error MUST NOT be formatted into the message.
+
+**LOG-28.** A service MUST NOT discard an error silently. Where ignoring an error is correct, the code SHOULD log it at `DEBUG` and say why in a comment.
+
+**LOG-29.** A top-level handler MUST log each unhandled error once, at `ERROR`, with a stack trace.
 
 ## What never goes in a log
 
-At any level, including `DEBUG`:
+These rules apply at every level, including `DEBUG` and `TRACE`.
 
-- Passwords, API keys, tokens, session IDs, cookies, `Authorization` headers, signed URLs, connection strings.
-- PII: emails, names, phone numbers, addresses, IP addresses tied to a user, government IDs, payment data.
-- Customer content: document bodies, message text, uploaded file contents, free-text form fields.
-- Whole request or response bodies, whole headers maps, whole config or environment dumps.
+**LOG-30.** A service MUST NOT log credentials: passwords, API keys, tokens, session IDs, cookies, `Authorization` headers, signed URLs, or connection strings.
 
-Log opaque IDs instead and look the rest up when needed. Configure redaction in the logger for known-sensitive key names (`password`, `token`, `secret`, `authorization`, `cookie`, `api_key`) as a backstop, not as the control.
+**LOG-31.** A service MUST NOT log personal data: emails, names, phone numbers, addresses, government IDs, payment data, or an IP address tied to a user. The access log MAY record `client.address`.
+
+**LOG-32.** A service MUST NOT log customer content: document bodies, message text, uploaded file contents, or free-text form fields.
+
+**LOG-33.** A service MUST NOT log a whole request or response body, a whole headers map, or a dump of its configuration or environment.
+
+**LOG-34.** The logger SHOULD redact known-sensitive key names (`password`, `token`, `secret`, `authorization`, `cookie`, `api_key`).
+
+Redaction is a backstop, not the control. Log opaque IDs and look the rest up when needed.
 
 ## Logs, metrics, and traces
 
-- **Metrics** answer "how many" and "how fast". If a log line exists only to be counted, replace it with a counter or histogram.
-- **Traces** answer "where did the time go" across services. Do not log function entry and exit to reconstruct timing.
-- **Logs** answer "what happened, and why" for one event. Every log line inside a request carries `trace_id`, so a log line leads to its trace and back.
+- **Metrics** answer "how many" and "how fast".
+- **Traces** answer "where did the time go" across services.
+- **Logs** answer "what happened, and why" for one event.
+
+**LOG-35.** A line that exists only to be counted SHOULD be replaced with a counter or a histogram.
+
+**LOG-36.** A service SHOULD NOT log function entry and exit to reconstruct timing. It SHOULD use a span.
 
 ## Volume
 
-- No logging inside tight loops. Log a summary after the loop, with counts and a duration.
-- Health checks and readiness probes are not logged at `INFO`.
-- A line that repeats thousands of times a minute is sampled or rate-limited at the call site, and the line says so (`sampled=true`).
-- `INFO` in production should be readable by a person tailing one instance. If it is not, the service logs too much.
+**LOG-37.** A service SHOULD NOT log inside a tight loop. It SHOULD log a summary after the loop, with counts and a duration.
 
-## Alerting
+**LOG-38.** Health checks and readiness probes MUST NOT be logged at `INFO` or above.
 
-- Alert on rates, not single lines. A sustained rise in `ERROR` rate is a signal. One `ERROR` is not.
-- `FATAL` can page directly.
-- Never alert on `WARN`. Dashboards and periodic review are the right place for it.
-- Alert from metrics by default. Log-content alerts (`VMRule` groups with `type: vlogs`) are for events that have no metric.
-- A log-content alert filters on `service.name`, severity, and fields. It may match a whole constant message. It never extracts a value out of message text; that value should be a field.
+**LOG-39.** A line that repeats thousands of times a minute SHOULD be sampled or rate-limited at the call site, and SHOULD say so (`sampled=true`).
+
+**LOG-40.** `INFO` in production SHOULD be readable by a person tailing one instance. An audit reports on this rule; it does not change code to satisfy it.
 
 ## Implementation
 
-- One logging library per language, configured in one shared place per service. No `print`, `console.log`, `fmt.Println`, or `System.out` in service code.
-- The logger is configured once at startup. Level comes from `LOG_LEVEL` and defaults to `INFO` when unset.
-- Go services use the standard library's `log/slog` with a JSON handler. `slog` has no `TRACE` or `FATAL`, so the shared package defines them as `slog.Level(-8)` and `slog.Level(12)` and prints all six names as written in this document. Each language has one shared logging package that sets the format, the level, and the trace fields; services use it and nothing else.
-- Libraries and shared packages accept a logger or use the context logger. They never configure logging themselves.
-- Third-party libraries are routed through the same logger and format, and noisy ones are capped at `WARN`.
-- At startup, log one `INFO` line with the version and the non-secret config that matters. At shutdown, log one `INFO` line with the reason.
+**LOG-41.** A service MUST log through one shared logging package per language, which sets the format, the level, and the trace fields. Service code MUST NOT use `print`, `console.log`, `fmt.Println`, `System.out`, or another logger.
 
-## Platform prerequisites
+**LOG-42.** The level MUST come from the `LOG_LEVEL` environment variable, and MUST default to `INFO` when it is unset.
 
-This document assumes six things that this template does not ship yet. Check them before auditing services, because the field rules above depend on them.
+**LOG-43.** A library or shared package MUST NOT configure logging. It accepts a logger or uses the one in the context.
 
-1. The collector parses JSON bodies at ingest: every top-level key becomes a VictoriaLogs field, and `msg` becomes `_msg`. `apps/otel-collector/README.md` describes the `transform` processor route.
-2. The collector sets `service.name` and `service.version` on tailed logs from the pod labels.
-3. The VictoriaLogs stream fields are an explicit short list (`k8s.namespace.name`, `k8s.pod.name`, `k8s.container.name`, `service.name`), not every resource attribute.
-4. The collector maps `level` to both `SeverityText` and `SeverityNumber`, and VictoriaLogs stores the number.
-5. Grafana links the two datasources on `trace_id`: a derived field on VictoriaLogs that opens Tempo, and a trace-to-logs query on Tempo that opens VictoriaLogs.
-6. Log-content alerts have a vmalert whose datasource is VictoriaLogs. The stack's vmalert queries VictoriaMetrics and cannot evaluate LogsQL.
+**LOG-44.** Third-party library logs SHOULD be routed through the same logger and format. A noisy library SHOULD be capped at `WARN`.
 
-## Auditing a service against this doc
+**LOG-45.** A service SHOULD log one `INFO` line at startup with the non-secret configuration that matters, and one at shutdown with the reason.
 
-When asked to bring a repo in line with this document:
+**LOG-46.** A Go service SHOULD use the standard library's `log/slog` with a JSON handler. `slog` has no `TRACE` or `FATAL`, so the shared package SHOULD define them as `slog.Level(-8)` and `slog.Level(12)`, and MUST print all six names as written in LOG-01.
 
-1. **Inventory.** Find the logging library, where it is configured, and every call site, including `print`-style calls and logging in third-party library config.
-2. **Fix the foundation first.** JSON to stdout, required fields set at construction, `LOG_LEVEL` honored, request-scoped fields bound in middleware.
-3. **Walk the call sites.** For each one, check:
-   - Is the level right, by the table above?
-   - Is the message a constant string, with variable data in fields?
-   - Do the field names match this document?
-   - Does it leak a secret, PII, or customer content?
-   - Is the error logged once, with the error object?
-   - Is it in a hot path or a loop? Should it be a metric?
-4. **Remove** level names outside the six (`CRITICAL`, `NOTICE`, `PANIC`), duplicate log-and-rethrow lines, and logs that only count things.
-5. **Report** what changed, grouped by the rule that drove it. List separately anything that changes behavior: lines removed, levels lowered below the production threshold, and any message or field that an existing alert, dashboard, or saved query depends on.
+## Platform rules
 
-Do not change messages or field names that alerts or dashboards query without calling it out. Search `apps/` in this repo for the old strings first: VMRules, Grafana dashboards, and the collector's transform and filter processors all match on field names and message text.
+These rules are about this repo, not about a service. The field rules above assume PLAT-01 to PLAT-06, and this template does not ship them yet.
+
+**PLAT-01.** The collector MUST parse JSON bodies at ingest, so that every top-level key becomes a VictoriaLogs field and `msg` becomes `_msg`. `apps/otel-collector/README.md` describes the `transform` processor route.
+
+**PLAT-02.** The collector MUST set `service.name` and `service.version` on tailed logs from the pod labels. `service.name` MUST be the same string in logs, traces (`OTEL_SERVICE_NAME`), and metrics.
+
+**PLAT-03.** The VictoriaLogs stream fields MUST be an explicit short list (`k8s.namespace.name`, `k8s.pod.name`, `k8s.container.name`, `service.name`), not every resource attribute. A high-cardinality field MUST NOT be a stream field.
+
+**PLAT-04.** The collector MUST map `level` to both `SeverityText` and `SeverityNumber`, and VictoriaLogs MUST store the number.
+
+**PLAT-05.** Grafana MUST link the two datasources on `trace_id`: a derived field on VictoriaLogs that opens Tempo, and a trace-to-logs query on Tempo that opens VictoriaLogs.
+
+**PLAT-06.** Log-content alerts MUST be evaluated by a vmalert whose datasource is VictoriaLogs. The stack's vmalert queries VictoriaMetrics and cannot evaluate LogsQL.
+
+### Alerting
+
+**PLAT-07.** An alert SHOULD be built on a metric. A log-content alert (a `VMRule` group with `type: vlogs`) SHOULD be used only for an event that has no metric.
+
+**PLAT-08.** An alert MUST be on a rate, not on a single line. A `FATAL` line is the exception, and MAY page directly.
+
+**PLAT-09.** An alert MUST NOT be built on `WARN` lines. Dashboards and periodic review are the right place for them.
+
+**PLAT-10.** A log-content alert MUST filter on `service.name`, severity, and fields. It MAY match a whole constant message. It MUST NOT extract a value out of message text; that value belongs in a field.
+
+## Auditing a service
+
+When asked to make a service comply with this document:
+
+1. **Inventory.** Find the logging library, where it is configured, and every call site, including `print`-style calls and the logging configuration of third-party libraries.
+2. **Fix the foundation first.** These rules decide the shape of every line: LOG-11, LOG-12, LOG-15, LOG-16, LOG-17, LOG-41, and LOG-42.
+3. **Check every `LOG-` rule** against the configuration and each call site.
+   - Fix every MUST and MUST NOT violation.
+   - Fix every SHOULD and SHOULD NOT violation, or record the deviation as [Conformance](#conformance) describes.
+4. **Leave the `PLAT-` rules alone.** They are not checked in a service's repo. If the audit shows that one does not hold, say so in the report.
+5. **Report** one row per rule: the rule number, its status (pass, fixed, deviation, not applicable, or needs review), and the file and line that shows it.
+
+List separately anything that changes what operators see: lines removed, levels lowered below the production threshold, and any message or field name that changed.
+
+Do not change a message or a field name that an alert or dashboard queries without calling it out. Search `apps/` in this repo for the old strings first: VMRules, Grafana dashboards, and the collector's transform and filter processors all match on field names and message text.
