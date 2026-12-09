@@ -222,6 +222,20 @@ The names that come up most:
 
 **LOG-23.** Fields that belong to a unit of work (a request, a job, a message) MUST be bound to the logger once, at the top of that unit, and carried through the context. Call sites SHOULD NOT pass them by hand.
 
+The fields of a unit of work are the IDs that identify it, such as `organization.id`, `job.id`, or `user.id`. Bound once, they appear on every line logged below that point, including lines from helper code that knows nothing about the job:
+
+```go
+logger := base.With("job.id", jobID, "organization.id", orgID)
+ctx = withLogger(ctx, logger)
+
+// Anywhere below. The line carries both IDs.
+loggerFrom(ctx).Info("rows written", "count", n)
+```
+
+Filtering on one `job.id` then returns the whole story of that job. Each name is written in one place, so a synonym cannot creep in at one call site and hide its lines from the filter. A call site adds only what is specific to its event, which can include an ID that becomes known partway through.
+
+`trace_id` and `span_id` are bound the same way, by the logger. LOG-16 covers them.
+
 ### Messages
 
 **LOG-24.** The message MUST be a constant string. Variable data MUST go in fields. A log call MUST NOT build its message with string formatting, concatenation, or interpolation.
