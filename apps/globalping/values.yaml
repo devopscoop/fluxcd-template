@@ -45,6 +45,33 @@ env:
 serviceAccount:
   automount: false
 
+# Resolve through a public resolver instead of cluster DNS. The probe looks up
+# whatever hostnames Globalping users submit, and some of those are phishing,
+# malware, or DNS-rebinding domains. Through cluster DNS, every one of those
+# lookups is forwarded by CoreDNS to the VPC resolver, and on AWS GuardDuty
+# watches that resolver: it flags the suspicious queries and blames the nodes
+# CoreDNS runs on, because that's where it sees them come from. The result is
+# high-severity findings (Trojan:EC2/PhishingDomainRequest!DNS,
+# UnauthorizedAccess:EC2/MetadataDNSRebind) against nodes that did nothing
+# wrong, and suppressing them there would hide real detections for every
+# other pod in the cluster.
+#
+# "None" drops cluster DNS, its search domains and ndots:5 entirely, so the
+# nameservers below are the pod's whole resolv.conf. Untrusted lookups stay
+# out of CoreDNS and its cache, and target hostnames are no longer tried
+# against the cluster search domains first. The probe resolves no in-cluster
+# names, so it loses nothing.
+#
+# The nameservers are Quad9 (https://quad9.net), IPv4 and IPv6. These are its
+# filtering resolvers: a domain on Quad9's threat list comes back NXDOMAIN, so
+# the probe reports that target as unresolvable. For unfiltered answers use
+# 9.9.9.10 and 2620:fe::10 instead.
+dnsPolicy: "None"
+dnsConfig:
+  nameservers:
+    - 9.9.9.9
+    - 2620:fe::fe
+
 # Docker applies its default seccomp profile; Kubernetes runs pods unconfined
 # unless asked. This matches the environment upstream supports.
 podSecurityContext:
