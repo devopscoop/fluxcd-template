@@ -15,7 +15,7 @@ It is also written to be used as an audit checklist. Point Claude at this file a
 
 ## Levels
 
-RFC 5424 lists eight severities and defines none of them beyond a one-line label. That is too many to apply consistently. We use five.
+[RFC 5424](https://datatracker.ietf.org/doc/html/rfc5424#section-6.2.1) lists eight severities and defines none of them beyond a one-line label. That is too many to apply consistently. We use five.
 
 | Level | Meaning | Does anyone need to act? | On in production |
 | --- | --- | --- | --- |
