@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Envoy Gateway policies must live in the same namespace as the Gateway they
+# target, and this Gateway sits beside eg-public and eg-private so that
+# HTTPRoutes name all three the same way. The namespace is owned by apps/eg.
+namespace: envoy-gateway-system
+
+resources:
+  - envoyproxy.yaml
+  - gateway.yaml
+  - httproute-redirect.yaml
+  - httproute-healthz.yaml
+  - clienttrafficpolicy.yaml
+  - backendtrafficpolicy.yaml

@@ -1,0 +1,62 @@
+# eg-cloudflare's ClientTrafficPolicy. A Gateway can carry only one, so every
+# client-facing setting for this Gateway goes here.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: eg-cloudflare
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: eg-cloudflare
+
+  # Idle timeout and buffer limit are eg-public's: rationale in
+  # clienttrafficpolicy-public.yaml in apps/eg-custom-resources. The idle
+  # timeout matters most here, because Cloudflare keeps and reuses its origin
+  # connections.
+  timeout:
+    http:
+      idleTimeout: 300s
+  connection:
+    bufferLimit: 256Ki
+
+  # The same client-IP detection as eg-public, and on this Gateway it does
+  # all the work: every connection arrives from a Cloudflare edge, and the
+  # real client is the address Cloudflare appended to X-Forwarded-For. Coraza,
+  # the access log and the per-client rate limit all key on it. Keep the list
+  # identical to clienttrafficpolicy-public.yaml in apps/eg-custom-resources
+  # (refresh command there) and to loadBalancerSourceRanges in
+  # envoyproxy.yaml.
+  clientIPDetection:
+    xForwardedFor:
+      trustedCIDRs:
+        - 173.245.48.0/20
+        - 103.21.244.0/22
+        - 103.22.200.0/22
+        - 103.31.4.0/22
+        - 141.101.64.0/18
+        - 108.162.192.0/18
+        - 190.93.240.0/20
+        - 188.114.96.0/20
+        - 197.234.240.0/22
+        - 198.41.128.0/17
+        - 162.158.0.0/15
+        - 104.16.0.0/13
+        - 104.24.0.0/14
+        - 172.64.0.0/13
+        - 131.0.72.0/22
+        - 2400:cb00::/32
+        - 2606:4700::/32
+        - 2803:f800::/32
+        - 2405:b500::/32
+        - 2405:8100::/32
+        - 2a06:98c0::/29
+        - 2c0f:f248::/32
+
+  # EKS-only, and paired with the proxy-protocol annotation in
+  # envoyproxy.yaml: rationale and rollout order in
+  # clienttrafficpolicy-public.yaml in apps/eg-custom-resources.
+# >>> eks: deploy.sh uncomments this block when k8s_platform=eks
+#   proxyProtocol:
+#     optional: true
+# <<< eks
