@@ -4,7 +4,7 @@
 # VictoriaLogs as two independent single-node replicas (one StatefulSet). This
 # is the logs half of the VictoriaMetrics stack.
 #
-# Open-source VictoriaLogs does not replicate: its cluster mode only shards,
+# VictoriaLogs does not replicate, in any edition: its cluster mode only shards,
 # so a lost storage node takes its logs with it. Upstream's high-availability
 # layout is what this is — every log goes to each of several independent
 # instances, and queries go to whichever is up:

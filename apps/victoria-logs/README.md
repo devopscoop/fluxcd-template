@@ -45,7 +45,7 @@ upstream data-ingestion docs.)
 
 ## High availability
 
-Open-source VictoriaLogs does not replicate: its cluster mode shards logs
+VictoriaLogs does not replicate, in any edition: its cluster mode shards logs
 across storage nodes, so losing a node loses that node's share. The
 [upstream high-availability layout](https://docs.victoriametrics.com/victorialogs/cluster/#high-availability)
 is what this app runs instead — independent instances that are each sent
