@@ -55,7 +55,7 @@ and operation) and service-graph edges are derived from the span stream and
 remote-written to
 `http://vminsert-victoria-metrics.victoria-metrics.svc.cluster.local:8480/insert/0/prometheus/api/v1/write`.
 This is what makes Grafana's service-graph view and span-metrics dashboards
-work, and it requires `apps/victoria-metrics`. If vminsert is unreachable the
+work, and it requires `apps/victoria-metrics`. If VictoriaMetrics is unreachable the
 generator logs remote-write errors and drops samples — trace ingest and query
 keep working.
 

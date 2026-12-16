@@ -1,6 +1,6 @@
 # OpenCost cost-monitoring exporter (https://opencost.io). Exporter only: no
 # bundled Prometheus and no UI. It reads cluster usage out of the sibling
-# apps/victoria-metrics stack (vmselect speaks enough of the Prometheus API),
+# apps/victoria-metrics stack,
 # computes cost from cloud list/spot pricing, and serves the result on
 # :9003/metrics, which the VMServiceScrape in this app's vm.yaml scrapes
 # back into VictoriaMetrics. The
