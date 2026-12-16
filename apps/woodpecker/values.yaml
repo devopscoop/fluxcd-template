@@ -146,7 +146,9 @@ agent:
 #     WOODPECKER_BACKEND_K8S_STORAGE_CLASS: longhorn-ephemeral
 # <<< longhorn
     # Stops Karpenter consolidation from draining a node mid-step. Spot
-    # reclaims still can; a re-run covers those.
+    # reclaims still can; a re-run covers those. A node being replaced for
+    # drift or expiry waits for the step too, up to the NodePool's
+    # terminationGracePeriod (apps/karpenter-custom-resources/nodepool.yaml).
 # >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
 #     WOODPECKER_BACKEND_K8S_POD_ANNOTATIONS: '{"karpenter.sh/do-not-disrupt": "true"}'
 # <<< karpenter

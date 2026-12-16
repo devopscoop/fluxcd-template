@@ -79,6 +79,29 @@ spec:
       # accumulate drift (getting-started default).
       expireAfter: 720h
 
+      # How long a node being replaced may wait for its pods before Karpenter
+      # deletes whatever is left and terminates the instance. Without it a
+      # drain waits forever on a pod annotated karpenter.sh/do-not-disrupt or
+      # held by a PodDisruptionBudget, so one stuck pod can pin a node on an
+      # old AMI or Kubernetes version indefinitely — upstream says not to
+      # set expireAfter without this when such pods exist. With it, a node
+      # carrying a do-not-disrupt pod also becomes eligible for drift
+      # replacement, which is how EKS upgrades reach Karpenter's nodes.
+      #
+      # 2h because the only annotated pods in this template are Woodpecker's
+      # pipeline steps (apps/woodpecker), and Woodpecker's default pipeline
+      # timeout is an hour: a step that has just started still finishes.
+      # Raise it if a cluster runs longer Jobs.
+      #
+      # Two things to know:
+      # - It is a hard stop for everything on the node, PodDisruptionBudgets
+      #   included: after 2h a pod its budget was still protecting is deleted
+      #   anyway.
+      # - Changing it drifts every node in this NodePool, so the first
+      #   rollout replaces them all once (the nodes being replaced still
+      #   drain under their old value).
+      terminationGracePeriod: 2h
+
   # Cap on total resources this NodePool may provision — a runaway-workload
   # blast-radius limit, not a target. Getting-started default; tune per
   # cluster.
@@ -87,6 +110,21 @@ spec:
 
   disruption:
     # Consolidate whenever nodes are empty or underutilized (the point of
-    # running Karpenter), after the node has been disruptable for 1m.
+    # running Karpenter), once 15 minutes have passed without a pod being
+    # added to or removed from the node. Karpenter's own default is 0s and
+    # its getting-started example uses 1m, which this NodePool shipped with:
+    # at that setting a brief dip in load — a CronJob finishing — is enough
+    # to repack nodes and restart the single-replica pods on them
+    # (VictoriaLogs, Tempo, Grafana). 15m costs a quarter of an hour of an
+    # underused node per scale-down and ignores the dips. It delays
+    # consolidation only: drift replacement (AMI and Kubernetes upgrades)
+    # and expiry don't wait for it.
+    #
+    # This, not karpenter.sh/do-not-disrupt, is how long-running pods are
+    # spared needless moves. The annotation is for pods that run to
+    # completion and can't resume — Jobs, CronJobs, CI steps — where it
+    # holds a node only until the work finishes. On a long-running pod it
+    # blocks consolidation of the whole node for good and holds up upgrades
+    # until terminationGracePeriod (above) runs out.
     consolidationPolicy: WhenEmptyOrUnderutilized
-    consolidateAfter: 1m
+    consolidateAfter: 15m

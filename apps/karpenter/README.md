@@ -15,6 +15,28 @@ The AWS side (controller IRSA role, `karpenter-node` role, interruption
 queue, `karpenter.sh/discovery` tags) lives in aws-eks-template
 (`cluster/karpenter.tf`); its outputs name the values to paste here.
 
+## Disruption policy
+
+Karpenter is meant to move things: it consolidates underused nodes and
+replaces drifted ones, which is how AMI and Kubernetes upgrades reach its
+nodes. The default NodePool (`apps/karpenter-custom-resources/nodepool.yaml`)
+sets three things to keep that from hurting, and its comments have the
+reasoning:
+
+- **`consolidateAfter: 15m`** — a node is only repacked after 15 minutes
+  without a pod arriving or leaving, so short dips in load don't restart
+  long-running pods. Upgrades are not delayed by it.
+- **`karpenter.sh/do-not-disrupt` is for pods that run to completion** —
+  Jobs, CronJobs, CI steps (Woodpecker's step pods carry it). Keep it off
+  long-running pods: there it blocks consolidation of the whole node for
+  good and holds up upgrades. Make a long-running pod safe to move instead
+  (replicas with a PodDisruptionBudget, or a writer that buffers through the
+  restart, as `apps/otel-collector` does for VictoriaLogs).
+- **`terminationGracePeriod: 2h`** — the longest a node being replaced
+  waits for its pods, annotated or protected by a PodDisruptionBudget, before
+  they are deleted regardless. Raise it if a cluster runs Jobs longer than
+  that.
+
 ## TODO
 
 - Look into encrypted root volumes for Karpenter-launched nodes. They
