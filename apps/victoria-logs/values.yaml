@@ -7,9 +7,8 @@
 # One replica on purpose, unlike the metrics half: VictoriaLogs cannot
 # replicate, in any edition, so a second copy would be a second independent
 # store that drifts from the first. Its restarts are made harmless instead —
-# apps/otel-collector queues logs on each node's disk until it is back, and
-# on EKS the karpenter block below keeps Karpenter from moving it. README.md
-# has the alternatives that were weighed.
+# apps/otel-collector queues logs on each node's disk until it is back.
+# README.md has the alternatives that were weighed.
 server:
   # The chart's default fullname is <release>-<chart>-server, i.e. the
   # unwieldy victoria-logs-victoria-logs-single-server. Pin the name so the
@@ -56,17 +55,13 @@ server:
   # VictoriaLogs runs as a single replica writing straight to the PVC above,
   # so every move is a minute or two without queries while the volume
   # reattaches, and a spot reclaim also risks the data not yet flushed to
-  # disk. Two things keep moves rare: on-demand capacity, per the NodePool
-  # contract in apps/karpenter-custom-resources/nodepool.yaml, and
-  # karpenter.sh/do-not-disrupt, which stops Karpenter from evicting the pod
-  # to consolidate or replace its node. The cost of the annotation: the node
-  # under this pod is never consolidated or replaced for drift by itself —
-  # delete the pod (or drain the node) by hand when the node has to go.
+  # disk. Pin it to on-demand capacity, per the NodePool contract in
+  # apps/karpenter-custom-resources/nodepool.yaml. Karpenter is still free to
+  # move it when it consolidates, expires or replaces the node; the
+  # collector's queue covers ingestion while it does.
 # >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
 #   nodeSelector:
 #     karpenter.sh/capacity-type: on-demand
-#   podAnnotations:
-#     karpenter.sh/do-not-disrupt: "true"
 # <<< karpenter
 
   # Scrape VictoriaLogs' own metrics (ingest rate, active merges, query

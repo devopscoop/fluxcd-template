@@ -48,10 +48,10 @@ restarts lose nothing, not that it never restarts:
   rejected at that point.
 - **Queries** — fail for the minute or two a restart takes. So does the
   evaluation of any alert rule that queries logs.
-- **Restarts are kept rare on EKS** — the `karpenter` block in values.yaml
-  pins the pod to on-demand capacity and sets `karpenter.sh/do-not-disrupt`,
-  so Karpenter never evicts it to consolidate or replace a node. The node
-  under it then needs a manual pod delete or drain when it has to go.
+- **Restarts on EKS** — the `karpenter` block in values.yaml pins the pod to
+  on-demand capacity, so spot reclaims never take it. Karpenter still moves
+  it when it consolidates, expires or replaces the node underneath, and each
+  move is one of those restarts.
 
 Why not more replicas: VictoriaLogs does not replicate, in any edition. The
 alternatives were weighed and set aside:
