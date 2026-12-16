@@ -78,6 +78,16 @@ config:
     jaeger: null
     prometheus: null
     zipkin: null
+    # The logsCollection preset builds this receiver and turns its
+    # retry_on_failure on: when the logs exporter refuses a batch (its queue
+    # is full), the receiver stops reading the pod log files and retries
+    # instead of dropping it. This removes the preset's 5-minute limit on
+    # those retries, so a long VictoriaLogs outage is waited out with the
+    # node's own log files as the buffer (see the exporter below). Helm
+    # merges this map into the preset's.
+    file_log:
+      retry_on_failure:
+        max_elapsed_time: 0
   processors:
     # Tailed container logs carry no OTLP severity: the file_log preset's
     # `container` operator parses only the CRI envelope, leaving the app's own
@@ -222,17 +232,31 @@ config:
     # VictoriaLogs serves OTLP ingestion under its own prefix, so the full
     # path goes in `logs_endpoint`, which is used verbatim.
     #
-    # One exporter per VictoriaLogs replica: the two replicas are independent
-    # stores that do not replicate to each other, so each must be sent every
-    # log (apps/victoria-logs/values.yaml). Each exporter has its own sending
-    # queue and retries, so one replica being down neither blocks the other
-    # nor drops anything until that replica's queue fills. The pods are
-    # addressed by name through the headless Service; add an exporter here,
-    # and to the logs pipeline below, if server.replicaCount grows.
-    otlp_http/victoria-logs-0:
-      logs_endpoint: http://victoria-logs-server-0.victoria-logs-server.victoria-logs.svc.cluster.local:9428/insert/opentelemetry/v1/logs
-    otlp_http/victoria-logs-1:
-      logs_endpoint: http://victoria-logs-server-1.victoria-logs-server.victoria-logs.svc.cluster.local:9428/insert/opentelemetry/v1/logs
+    # VictoriaLogs is a single replica (apps/victoria-logs/README.md ->
+    # "Availability"), so this exporter is what makes its restarts lose
+    # nothing: logs wait here until it is back.
+    # - retry_on_failure.max_elapsed_time: 0 retries a batch for as long as
+    #   it takes. The default gives up, and drops the batch, after 5 minutes.
+    # - sending_queue.storage keeps the queue on the node's disk, in the
+    #   file_storage extension the logsCollection preset already sets up for
+    #   its checkpoints (hostPath /var/lib/otelcol), not in the collector's
+    #   256Mi of memory. It also survives a collector restart.
+    # - sizer + queue_size cap that at 512MiB per node. The default counts
+    #   batches, 1000 of them, and the batch processor flushes every 200ms
+    #   however little it holds — so on a quiet node the default queue was
+    #   full a little over three minutes into an outage.
+    # When the queue does fill, the file_log receiver holds its place in the
+    # pod log files and retries (max_elapsed_time: 0 under receivers above),
+    # so the files on the node are the buffer of last resort; logs arriving
+    # over OTLP are refused, and OtelcolExporterQueueDropping fires.
+    otlp_http/victoria-logs:
+      logs_endpoint: http://victoria-logs-server.victoria-logs.svc.cluster.local:9428/insert/opentelemetry/v1/logs
+      retry_on_failure:
+        max_elapsed_time: 0
+      sending_queue:
+        storage: file_storage
+        sizer: bytes
+        queue_size: 536870912
     # Traces → Tempo (apps/tempo) over OTLP gRPC. The exporter defaults to
     # TLS; in-cluster traffic here is plaintext, so opt out explicitly.
     otlp_grpc/tempo:
@@ -264,8 +288,7 @@ config:
           - transform/severity
           - batch
         exporters:
-          - otlp_http/victoria-logs-0
-          - otlp_http/victoria-logs-1
+          - otlp_http/victoria-logs
       metrics:
         receivers:
           - otlp

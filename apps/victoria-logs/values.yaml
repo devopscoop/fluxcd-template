@@ -1,56 +1,22 @@
 # dyff between <(yq . <(helm show values victoria-metrics/victoria-logs-single --version 0.13.11)) <(yq eval '. * load("values.yaml")' <(helm show values victoria-metrics/victoria-logs-single --version 0.13.11))
 # vim -O <(helm show values victoria-metrics/victoria-logs-single --version 0.13.11) values.yaml
 
-# VictoriaLogs as two independent single-node replicas (one StatefulSet). This
-# is the logs half of the VictoriaMetrics stack.
+# Single-node VictoriaLogs (StatefulSet, one replica — the chart default).
+# This is the logs half of the VictoriaMetrics stack.
 #
-# VictoriaLogs does not replicate, in any edition: its cluster mode only shards,
-# so a lost storage node takes its logs with it. Upstream's high-availability
-# layout is what this is — every log goes to each of several independent
-# instances, and queries go to whichever is up:
-# - Writes: apps/otel-collector has one exporter per replica, addressed by
-#   pod name through the headless Service below, each with its own queue and
-#   retries. The Service name itself resolves to both pods, so writing to it
-#   would give each replica about half the logs.
-# - Reads: vmauth.yaml, which sends queries to replica 0 and fails over to
-#   replica 1.
-# README.md covers what a replica misses while it is down.
-
-# One replica at a time for drains and Karpenter consolidation.
-podDisruptionBudget:
-  enabled: true
-  maxUnavailable: 1
-
+# One replica on purpose, unlike the metrics half: VictoriaLogs cannot
+# replicate, in any edition, so a second copy would be a second independent
+# store that drifts from the first. Its restarts are made harmless instead —
+# apps/otel-collector queues logs on each node's disk until it is back, and
+# on EKS the karpenter block below keeps Karpenter from moving it. README.md
+# has the alternatives that were weighed.
 server:
-  replicaCount: 2
-
-  # Never both on one node, and in different zones when there is capacity:
-  # the same pair of rules as the VictoriaMetrics components
-  # (apps/victoria-metrics/values.yaml, on vmstorage, has the reasoning). The
-  # chart adds no labelSelector, so each constraint names the server pods.
-  topologySpreadConstraints:
-    - maxSkew: 1
-      topologyKey: topology.kubernetes.io/zone
-      whenUnsatisfiable: ScheduleAnyway
-      labelSelector:
-        matchLabels:
-          app: server
-          app.kubernetes.io/name: victoria-logs-single
-          app.kubernetes.io/instance: victoria-logs
-    - maxSkew: 1
-      topologyKey: kubernetes.io/hostname
-      whenUnsatisfiable: DoNotSchedule
-      labelSelector:
-        matchLabels:
-          app: server
-          app.kubernetes.io/name: victoria-logs-single
-          app.kubernetes.io/instance: victoria-logs
-
   # The chart's default fullname is <release>-<chart>-server, i.e. the
   # unwieldy victoria-logs-victoria-logs-single-server. Pin the name so the
-  # pods resolve at the addresses the sibling apps are configured with:
-  # http://victoria-logs-server-<n>.victoria-logs-server.victoria-logs.svc.cluster.local:9428
-  # (apps/otel-collector pushes logs to each; vmauth.yaml reads from them).
+  # Service resolves at the address the sibling apps are configured with:
+  # http://victoria-logs-server.victoria-logs.svc.cluster.local:9428
+  # (apps/otel-collector pushes logs there; Grafana in apps/victoria-metrics
+  # queries it).
   fullnameOverride: victoria-logs-server
 
   # Keep logs from growing on disk forever. 31 days (metrics in
@@ -69,17 +35,17 @@ server:
     enableTCP6: true
 
   persistentVolume:
-    # Open-source VictoriaLogs stores to local disk only — there is no
-    # object-storage backend — so durability rides on these PVs: one per
-    # replica, each holding a full copy, so the size below is the usable
-    # capacity and disk usage grows with ingestion on both. Ships at the template's minimal 1Gi (chart default is 10Gi);
+    # Open-source single-node VictoriaLogs stores to local disk only — there
+    # is no object-storage backend — so
+    # durability rides entirely on this PV, and disk usage grows with
+    # ingestion. Ships at the template's minimal 1Gi (chart default is 10Gi);
     # VictoriaLogs compresses aggressively, but grow this with real ingestion
     # — volumes can grow but never shrink.
     enabled: true
     size: 1Gi
 
   # Initial guesses — no usage data yet; resize with krr after ~14d of dev
-  # usage. Memory req=limit, no CPU limit. Per replica.
+  # usage. Memory req=limit, no CPU limit.
   resources:
     requests:
       cpu: 100m
@@ -87,12 +53,21 @@ server:
     limits:
       memory: 512Mi
 
-  # No on-demand pin: with two replicas a spot reclaim takes one and the
-  # other carries on, which is the point of running two. What that leaves
-  # open is both going at once — two spot nodes from one capacity pool can be
-  # reclaimed together — which the zone spread above makes less likely but
-  # cannot rule out. Add a nodeSelector for
-  # karpenter.sh/capacity-type: on-demand if that is not acceptable.
+  # VictoriaLogs runs as a single replica writing straight to the PVC above,
+  # so every move is a minute or two without queries while the volume
+  # reattaches, and a spot reclaim also risks the data not yet flushed to
+  # disk. Two things keep moves rare: on-demand capacity, per the NodePool
+  # contract in apps/karpenter-custom-resources/nodepool.yaml, and
+  # karpenter.sh/do-not-disrupt, which stops Karpenter from evicting the pod
+  # to consolidate or replace its node. The cost of the annotation: the node
+  # under this pod is never consolidated or replaced for drift by itself —
+  # delete the pod (or drain the node) by hand when the node has to go.
+# >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
+#   nodeSelector:
+#     karpenter.sh/capacity-type: on-demand
+#   podAnnotations:
+#     karpenter.sh/do-not-disrupt: "true"
+# <<< karpenter
 
   # Scrape VictoriaLogs' own metrics (ingest rate, active merges, query
   # latency, disk usage, ...). VMServiceScrape is a VictoriaMetrics-operator

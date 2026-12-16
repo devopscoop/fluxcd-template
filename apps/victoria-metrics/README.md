@@ -57,7 +57,7 @@ What this costs and what it leaves out:
 - **Resolution is capped at 20s.** `dedup.minScrapeInterval` keeps one sample per series per 20s, which matches the scrape and evaluation interval. A scrape or a pushed metric with a shorter interval is thinned to that. Raise the scrape interval and this flag together, never one without the other.
 - **Two replicas survive one loss.** While one vmstorage is down the other takes all writes with a single copy; the returning pod is not backfilled, and vmselect covers the hole from the copy that stayed up. Losing both volumes loses the data.
 - **Needs at least two schedulable nodes.** The hostname spread is `DoNotSchedule`, so on a one-node cluster the second replicas stay Pending and this app's Flux health check fails. Relax it to `ScheduleAnyway` there.
-- **Grafana, kube-state-metrics and the operator stay single.** None is on the alerting path: Grafana keeps its state in a local SQLite file and needs an external database before it can run two replicas, and a kube-state-metrics or operator restart is a gap of seconds in its own metrics. Logs are covered in `apps/victoria-logs`; traces (`apps/tempo`) are still a single pod.
+- **Grafana, kube-state-metrics and the operator stay single.** None is on the alerting path: Grafana keeps its state in a local SQLite file and needs an external database before it can run two replicas, and a kube-state-metrics or operator restart is a gap of seconds in its own metrics. VictoriaLogs (`apps/victoria-logs`) stays a single replica on purpose — it cannot replicate, so the collector buffers through its restarts instead; its README has the reasoning. Traces (`apps/tempo`) are still a single pod.
 
 ### Moving an existing cluster from vmsingle
 

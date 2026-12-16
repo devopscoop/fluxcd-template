@@ -485,9 +485,6 @@ vmagent:
 # (http://vmselect-victoria-metrics.victoria-metrics.svc.cluster.local:8481/select/0/prometheus),
 # plus an Alertmanager datasource, so neither needs wiring up here. The two
 # entries below point at the sibling apps/victoria-logs and apps/tempo apps.
-# VictoriaLogs is read through its vmauth (apps/victoria-logs/vmauth.yaml),
-# which picks one of the two replicas; the server Service would alternate
-# between them.
 # They are `extra` datasources rather than external.vl/vt URLs on purpose:
 # setting external.vl.read.url would insert the chart's internal vmauth proxy
 # between vmalert and its datasource, one more moving part in the alerting
@@ -498,7 +495,7 @@ defaultDatasources:
       type: victoriametrics-logs-datasource
       uid: victorialogs
       access: proxy
-      url: http://vmauth-victoria-logs.victoria-logs.svc.cluster.local:8427
+      url: http://victoria-logs-server.victoria-logs.svc.cluster.local:9428
       # Color log lines in Explore by level. severity_text is filled and
       # lowercased by otel-collector's transform/severity processor (see
       # apps/otel-collector/values.yaml); without these rules the plugin
