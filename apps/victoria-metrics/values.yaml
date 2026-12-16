@@ -3,9 +3,9 @@
 
 # Without this the chart names every CR "victoria-metrics-victoria-metrics-k8s-stack"
 # (release + chart name), and the operator derives Service names from CR names,
-# giving DNS names like vmsingle-victoria-metrics-victoria-metrics-k8s-stack.
-# Other apps hardcode these URLs (otel-collector remote-writes to vmsingle), so
-# keep them short and stable: vmsingle-victoria-metrics, vmalertmanager-victoria-metrics, ...
+# giving DNS names like vminsert-victoria-metrics-victoria-metrics-k8s-stack.
+# Other apps hardcode these URLs (otel-collector remote-writes to vminsert), so
+# keep them short and stable: vminsert-victoria-metrics, vmalertmanager-victoria-metrics, ...
 fullnameOverride: victoria-metrics
 
 # The VictoriaMetrics operator turns the VM* CRs below into running pods.
@@ -37,52 +37,185 @@ victoria-metrics-operator:
     limits:
       memory: 128Mi
 
+# The metrics store is a VMCluster, not the chart's default vmsingle, so that
+# losing a node (a spot reclaim, a Karpenter consolidation, a drain) loses
+# neither ingestion nor queries: two vminsert, two vmselect, and two vmstorage
+# pods with the chart's default replicationFactor of 2, so each vmstorage
+# holds a full copy of every series. The chart allows only one of the two and
+# rewires vmagent, vmalert and the Grafana datasource to the cluster's
+# Services by itself:
+#   write: http://vminsert-victoria-metrics.victoria-metrics.svc.cluster.local:8480/insert/0/prometheus/api/v1/write
+#   read:  http://vmselect-victoria-metrics.victoria-metrics.svc.cluster.local:8481/select/0/prometheus
+# (0 is the default tenant). Sibling apps hardcode those two URLs
+# (otel-collector, tempo, opencost) -- see README.md, which also covers
+# moving an existing vmsingle's history across.
 vmsingle:
+  enabled: false
+
+vmcluster:
+  enabled: true
   spec:
     # Keep 30 days of history (the chart default is "1", meaning one calendar
     # month).
     retentionPeriod: 30d
-    # The cluster is IPv6-only, and every VictoriaMetrics binary listens and
-    # dials tcp4-only unless this flag is set (lib/netutil hardcodes "tcp4"
-    # otherwise) -- without it the pod can't accept service traffic or pass
-    # probes, because the pod has no IPv4 address. Same flag on vmagent and
-    # vmalert below. Alertmanager, Grafana, and the exporters are ordinary
-    # dual-stack Go listeners and need nothing -- but the config-reloader
-    # sidecar the operator injects into the vmagent, vmalert, and alertmanager
-    # pods is a VictoriaMetrics binary too, so those three also pass the flag
-    # via configReloaderExtraArgs; without it the sidecar's :8435 health
-    # probes get connection refused and kubelet restarts it forever.
-    extraArgs:
-      enableTCP6: "true"
-    # Ships at the template's minimal 1Gi — volumes can grow but never
-    # shrink, so size up per deployment; as a guide, 30d on a small cluster
-    # fits comfortably in ~20Gi (VictoriaMetrics compresses to well under a
-    # byte per sample, roughly 7x denser than Prometheus's TSDB). There is no
-    # retentionSize equivalent to tune: when the disk does fill, vmsingle
-    # switches to read-only instead of crash-looping. No storageClassName, so
-    # the cluster's default StorageClass is used.
-    storage:
-      accessModes:
-        - ReadWriteOnce
+    vmstorage:
+      # The cluster is IPv6-only, and every VictoriaMetrics binary listens and
+      # dials tcp4-only unless enableTCP6 is set (lib/netutil hardcodes "tcp4"
+      # otherwise) -- without it the pod can't accept service traffic or pass
+      # probes, because the pod has no IPv4 address. Same flag on vmselect,
+      # vminsert, vmagent and vmalert below. Alertmanager, Grafana, and the
+      # exporters are ordinary dual-stack Go listeners and need nothing -- but
+      # the config-reloader sidecar the operator injects into the vmagent,
+      # vmalert, and alertmanager pods is a VictoriaMetrics binary too, so
+      # those three also pass the flag via configReloaderExtraArgs; without it
+      # the sidecar's :8435 health probes get connection refused and kubelet
+      # restarts it forever.
+      #
+      # dedup.minScrapeInterval is what makes the replicated writers below
+      # safe: both vmagent replicas scrape every target and both vmalert
+      # replicas write every recording rule, and this keeps one sample per
+      # series per 20s -- the scrape and evaluation interval -- instead of
+      # two. (With replicationFactor > 1 the operator would set 1ms on its
+      # own, which merges the storage copies but not two scrapers a few
+      # seconds apart.) It must be the same on vmstorage and vmselect. The
+      # cost: anything written more often than every 20s is thinned to that.
+      extraArgs:
+        enableTCP6: "true"
+        dedup.minScrapeInterval: 20s
+      # Per vmstorage pod, and each holds a full copy, so this is also the
+      # usable capacity. Ships at the template's minimal 1Gi (chart default
+      # 10Gi) — volumes can grow but never shrink, so size up per deployment;
+      # as a guide, 30d on a small cluster fits comfortably in ~20Gi
+      # (VictoriaMetrics compresses to well under a byte per sample, roughly
+      # 7x denser than Prometheus's TSDB). When the disk does fill, vmstorage
+      # switches to read-only instead of crash-looping. No storageClassName,
+      # so the cluster's default StorageClass is used.
+      storage:
+        volumeClaimTemplate:
+          spec:
+            resources:
+              requests:
+                storage: 1Gi
+      # Memory req=limit, no CPU limit. Carried over from vmsingle, which was
+      # OOMKilled at 512Mi on 2026-08-26 once the kubelet relabelConfigs fix
+      # below un-dropped the label-heavy cadvisor series; each vmstorage holds
+      # every series, so it starts where vmsingle ended up.
       resources:
         requests:
-          storage: 1Gi
-    # Memory req=limit, no CPU limit. OOMKilled at 512Mi on 2026-08-26, right
-    # after the kubelet relabelConfigs fix below un-dropped the label-heavy
-    # cadvisor series — active series jumped for good, so doubled to 1Gi.
-    resources:
-      requests:
-        cpu: 50m
-        memory: 1Gi
-      limits:
-        memory: 1Gi
-    # vmsingle is a singleton: if a spot reclaim takes it down, ingestion and
-    # rule evaluation stop with it. Pin it to on-demand capacity, per the
-    # NodePool contract in apps/karpenter-custom-resources/nodepool.yaml.
+          cpu: 50m
+          memory: 1Gi
+        limits:
+          memory: 1Gi
+      # One at a time, and never both on one node: the PodDisruptionBudget
+      # holds a drain or a consolidation to one pod, and the spread follows
+      # the eg EnvoyProxy rules (apps/eg-custom-resources/envoyproxy-private.yaml
+      # has the reasoning) -- hostname is DoNotSchedule, zone is
+      # ScheduleAnyway, so a zone without capacity doesn't block scheduling.
+      # Unlike a chart, the operator adds no labelSelector, so each
+      # constraint names its own pods. Every replicated component below
+      # carries the same pair; the Deployment-backed ones add
+      # pod-template-hash so a rolling update spreads the new pods instead of
+      # counting the old ones (StatefulSet pods have no such label). A
+      # cluster with a single schedulable node can't satisfy hostname:
+      # DoNotSchedule -- the second replica stays Pending and this app's Flux
+      # health check fails -- so relax it to ScheduleAnyway there.
+      podDisruptionBudget:
+        maxUnavailable: 1
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: vmstorage
+              app.kubernetes.io/instance: victoria-metrics
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: vmstorage
+              app.kubernetes.io/instance: victoria-metrics
+      # Replication covers losing one vmstorage, not both, and two spot nodes
+      # from the same capacity pool can be reclaimed together. Keep the
+      # stores on on-demand capacity, per the NodePool contract in
+      # apps/karpenter-custom-resources/nodepool.yaml -- replicated components
+      # included, as in apps/harbor. The stateless pods (vminsert, vmselect,
+      # vmagent, vmalert) run anywhere.
 # >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
-#     nodeSelector:
-#       karpenter.sh/capacity-type: on-demand
+#       nodeSelector:
+#         karpenter.sh/capacity-type: on-demand
 # <<< karpenter
+    vmselect:
+      # See the notes on vmstorage for both flags. Helm merges this map over
+      # the vmalert.proxyURL the chart sets here.
+      extraArgs:
+        enableTCP6: "true"
+        dedup.minScrapeInterval: 20s
+      # No PVC: the chart default gives each vmselect a 2Gi volume for its
+      # query cache, which ties a stateless pod to one zone's EBS volume for
+      # the sake of a cache that refills in minutes. null drops the default,
+      # leaving the operator's emptyDir.
+      storage: null
+      # Initial guesses (resize with krr after 14d of usage); memory req=limit,
+      # no CPU limit. Every dashboard query and vmalert rule evaluation runs
+      # here.
+      resources:
+        requests:
+          cpu: 25m
+          memory: 512Mi
+        limits:
+          memory: 512Mi
+      podDisruptionBudget:
+        maxUnavailable: 1
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: vmselect
+              app.kubernetes.io/instance: victoria-metrics
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: vmselect
+              app.kubernetes.io/instance: victoria-metrics
+    vminsert:
+      # See the IPv6-only note on vmstorage.
+      extraArgs:
+        enableTCP6: "true"
+      # Initial guesses (resize with krr after 14d of usage); memory req=limit,
+      # no CPU limit.
+      resources:
+        requests:
+          cpu: 25m
+          memory: 256Mi
+        limits:
+          memory: 256Mi
+      podDisruptionBudget:
+        maxUnavailable: 1
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: vminsert
+              app.kubernetes.io/instance: victoria-metrics
+          matchLabelKeys:
+            - pod-template-hash
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: vminsert
+              app.kubernetes.io/instance: victoria-metrics
+          matchLabelKeys:
+            - pod-template-hash
 
 alertmanager:
   spec:
@@ -91,7 +224,37 @@ alertmanager:
     # URL http://vmalertmanager-victoria-metrics.victoria-metrics:9093.
     externalURL: https://alertmanager.project1-dev.devops.coop
 
-    # See the IPv6-only note on vmsingle: the config-reloader sidecar needs
+    # Two replicas, so a node loss never leaves the cluster unable to page.
+    # They gossip silences and the notification log to each other and
+    # deduplicate notifications between themselves; the chart lists both pods
+    # as vmalert notifiers, so each alert reaches both. The IPv6-only cluster
+    # is not a problem for the gossip (unlike the rings in
+    # apps/tempo/values.yaml): with more than one replica the operator passes
+    # --cluster.listen-address=[$(POD_IP)]:9094, and Alertmanager advertises a
+    # specific listen address as-is instead of scanning for a private IPv4
+    # one. Two is the count that survives one node loss; go to three if a
+    # rolling restart must also keep two up.
+    replicaCount: 2
+    # See the spread and PodDisruptionBudget notes on vmstorage.
+    podDisruptionBudget:
+      maxUnavailable: 1
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: vmalertmanager
+            app.kubernetes.io/instance: victoria-metrics
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: vmalertmanager
+            app.kubernetes.io/instance: victoria-metrics
+
+    # See the IPv6-only note on vmstorage: the config-reloader sidecar needs
     # the flag even though Alertmanager itself doesn't.
     configReloaderExtraArgs:
       enableTCP6: "true"
@@ -105,8 +268,9 @@ alertmanager:
       limits:
         memory: 128Mi
 
-    # Persist /alertmanager so silences and the notification log survive pod
-    # restarts (the operator defaults to an emptyDir). The data is only a few
+    # Persist /alertmanager so silences and the notification log survive both
+    # replicas restarting at once (the operator defaults to an emptyDir; one
+    # volume per replica). The data is only a few
     # KB, but 1Gi is the practical floor: EBS won't provision smaller, and
     # most other provisioners round up to it anyway. No storageClassName, so
     # the cluster's default StorageClass is used.
@@ -118,13 +282,10 @@ alertmanager:
           resources:
             requests:
               storage: 1Gi
-    # Alertmanager is a singleton: if a spot reclaim takes it down, nothing
-    # pages -- including about the reclaim itself. Pin it to on-demand
-    # capacity, per the NodePool contract in
-    # apps/karpenter-custom-resources/nodepool.yaml. (Gossip clustering only
-    # starts at replicaCount > 1, so single-replica Alertmanager also sidesteps
-    # any memberlist-over-IPv6 concerns -- see the ring comments in
-    # apps/tempo/values.yaml.)
+    # If both replicas go at once nothing pages -- including about the
+    # reclaim itself -- and two spot nodes from one capacity pool can be
+    # reclaimed together. Keep Alertmanager on on-demand capacity, per the
+    # NodePool contract in apps/karpenter-custom-resources/nodepool.yaml.
 # >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
 #     nodeSelector:
 #       karpenter.sh/capacity-type: on-demand
@@ -238,11 +399,40 @@ external:
 
 vmalert:
   spec:
-    # See the IPv6-only note on vmsingle, for both args.
+    # See the IPv6-only note on vmstorage, for both args.
     extraArgs:
       enableTCP6: "true"
     configReloaderExtraArgs:
       enableTCP6: "true"
+    # Two identical replicas evaluate every rule, so rule evaluation survives
+    # a node loss. Both send each alert to both Alertmanagers, which
+    # deduplicate them; both write each recording rule, which vmstorage's
+    # dedup.minScrapeInterval folds back into one series. A restarted replica
+    # restores its alerts' `for:` state through the remoteRead URL the chart
+    # sets.
+    replicaCount: 2
+    # See the spread and PodDisruptionBudget notes on vmstorage.
+    podDisruptionBudget:
+      maxUnavailable: 1
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: vmalert
+            app.kubernetes.io/instance: victoria-metrics
+        matchLabelKeys:
+          - pod-template-hash
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: vmalert
+            app.kubernetes.io/instance: victoria-metrics
+        matchLabelKeys:
+          - pod-template-hash
     # Initial guesses (resize with krr after 14d of usage); memory req=limit,
     # no CPU limit.
     resources:
@@ -254,13 +444,40 @@ vmalert:
 
 vmagent:
   spec:
-    # See the IPv6-only note on vmsingle. enableTCP6 also covers dialing, which
+    # See the IPv6-only note on vmstorage. enableTCP6 also covers dialing, which
     # vmagent needs to scrape targets that only have IPv6 addresses. The
-    # config-reloader flag is per the IPv6-only note on vmsingle.
+    # config-reloader flag is per the IPv6-only note on vmstorage.
     extraArgs:
       enableTCP6: "true"
     configReloaderExtraArgs:
       enableTCP6: "true"
+    # Two identical replicas scrape every target, so losing one leaves no
+    # gap in the metrics. That doubles the samples sent to vminsert;
+    # vmstorage's dedup.minScrapeInterval keeps one of each pair. Both
+    # requests below are per replica.
+    replicaCount: 2
+    # See the spread and PodDisruptionBudget notes on vmstorage.
+    podDisruptionBudget:
+      maxUnavailable: 1
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: vmagent
+            app.kubernetes.io/instance: victoria-metrics
+        matchLabelKeys:
+          - pod-template-hash
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: vmagent
+            app.kubernetes.io/instance: victoria-metrics
+        matchLabelKeys:
+          - pod-template-hash
     # Initial guesses (resize with krr after 14d of usage); memory req=limit,
     # no CPU limit. vmagent memory grows with the number of scraped series, so
     # expect to bump this first.
@@ -272,10 +489,13 @@ vmagent:
         memory: 256Mi
 
 # The chart auto-provisions the VictoriaMetrics (prometheus-type) datasource
-# pointing at the vmsingle service
-# (http://vmsingle-victoria-metrics.victoria-metrics.svc.cluster.local:8428),
+# pointing at the vmselect service
+# (http://vmselect-victoria-metrics.victoria-metrics.svc.cluster.local:8481/select/0/prometheus),
 # plus an Alertmanager datasource, so neither needs wiring up here. The two
 # entries below point at the sibling apps/victoria-logs and apps/tempo apps.
+# VictoriaLogs is read through its vmauth (apps/victoria-logs/vmauth.yaml),
+# which picks one of the two replicas; the server Service would alternate
+# between them.
 # They are `extra` datasources rather than external.vl/vt URLs on purpose:
 # setting external.vl.read.url would insert the chart's internal vmauth proxy
 # between vmalert and its datasource, one more moving part in the alerting
@@ -286,7 +506,7 @@ defaultDatasources:
       type: victoriametrics-logs-datasource
       uid: victorialogs
       access: proxy
-      url: http://victoria-logs-server.victoria-logs.svc.cluster.local:9428
+      url: http://vmauth-victoria-logs.victoria-logs.svc.cluster.local:8427
       # Color log lines in Explore by level. severity_text is filled and
       # lowercased by otel-collector's transform/severity processor (see
       # apps/otel-collector/values.yaml); without these rules the plugin
@@ -685,8 +905,8 @@ kube-state-metrics:
 
 # The chart's default kubelet scrape labelmaps every Kubernetes node label
 # onto every kubelet/cadvisor series. On nodes with label-heavy provisioners
-# (Karpenter alone stamps ~20) that pushed series past vmsingle's
-# -maxLabelsPerTimeseries default of 40, so vmsingle dropped them on ingestion
+# (Karpenter alone stamps ~20) that pushed series past the store's
+# -maxLabelsPerTimeseries default of 40, so it dropped them on ingestion
 # (RowsRejectedOnIngestion + TooManyLogs alerts, and holes in dashboards for
 # pods on those nodes) -- and even under the cap it bloats every container
 # series with node metadata. Replace the default relabelConfigs with the same

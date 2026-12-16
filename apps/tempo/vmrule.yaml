@@ -43,7 +43,7 @@
 # The metrics-generator group at the bottom adds our own remote-write and
 # push rules to the mixin's three generator alerts — the mixin ships
 # nothing for remote-write health, and the generator remote-writing into
-# vmsingle is exactly the pipeline this repo depends on for span metrics.
+# vminsert is exactly the pipeline this repo depends on for span metrics.
 # Those prometheus_remote_storage_* series come from Tempo's embedded
 # Prometheus agent and carry namespace="tempo" from the scrape.
 apiVersion: operator.victoriametrics.com/v1beta1
@@ -216,11 +216,11 @@ spec:
             severity: warning
         - alert: TempoGeneratorRemoteWriteFailing
           annotations:
-            summary: Tempo's span metrics aren't reaching vmsingle.
+            summary: Tempo's span metrics aren't reaching vminsert.
             description: >-
-              The metrics-generator's remote-write to vmsingle has been
+              The metrics-generator's remote-write to vminsert has been
               permanently failing samples for 10m — service-graph and
-              span-metrics series are being lost. 4xx from vmsingle means
+              span-metrics series are being lost. 4xx from vminsert means
               bad samples/config; check both pods' logs.
           expr: |-
             rate(prometheus_remote_storage_samples_failed_total{namespace="tempo"}[5m]) > 0
@@ -232,7 +232,7 @@ spec:
             summary: Tempo's span-metrics remote-write is falling behind.
             description: >-
               The generator's remote-write queue is over 2 minutes behind
-              what it has ingested — vmsingle is slow or unreachable and
+              what it has ingested — vminsert is slow or unreachable and
               the queue is backing up (retries also land here before
               TempoGeneratorRemoteWriteFailing does).
           expr: |-

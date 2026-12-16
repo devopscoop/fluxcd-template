@@ -11,6 +11,8 @@ resources:
   - namespace.yaml
   - helmrepo.yaml
   - release.yaml
+  # The read path: a vmauth that picks one of the two replicas.
+  - vmauth.yaml
   - vmui-httproute.yaml
   # VictoriaLogs self-monitoring: the official vlogs alerts, which the
   # sibling victoria-metrics stack does NOT bundle for a separate

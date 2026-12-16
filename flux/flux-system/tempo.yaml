@@ -8,7 +8,7 @@ spec:
   # an operator.victoriametrics.com CRD — the apply fails on the missing CRD
   # unless victoria-metrics, which installs the VictoriaMetrics operator and
   # its CRDs, has landed first. (The metrics-generator also remote-writes
-  # into vmsingle over there, but that's a runtime dependency, not an
+  # into VictoriaMetrics over there, but that's a runtime dependency, not an
   # apply-time one.)
   dependsOn:
     - name: victoria-metrics

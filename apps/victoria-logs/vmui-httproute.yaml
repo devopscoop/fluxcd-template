@@ -5,9 +5,10 @@ metadata:
 spec:
   # The private Gateway: monitoring UIs stay off the internet-facing LB — same
   # placement as the metrics vmui (apps/victoria-metrics/vmui-httproute.yaml).
-  # Note VictoriaLogs has no built-in auth, and routing / (not just the UI
-  # path) also exposes the query and ingest APIs on this hostname — the same
-  # tradeoff the metrics vmui route accepts on the private Gateway.
+  # Note VictoriaLogs has no built-in auth, so the query API is exposed on
+  # this hostname along with the UI — the same tradeoff the metrics vmui
+  # route accepts on the private Gateway. The ingest API is not: the vmauth
+  # behind this route forwards /select/ only.
   parentRefs:
     - name: eg-private
       namespace: envoy-gateway-system
@@ -21,8 +22,8 @@ spec:
             type: PathPrefix
             value: /
       backendRefs:
-        # The server Service name is pinned via server.fullnameOverride in
-        # values.yaml. The query UI lives under /select/vmui on the same port
-        # that serves the query and write APIs.
-        - name: victoria-logs-server
-          port: 9428
+        # The vmauth in vmauth.yaml, which picks one of the two replicas
+        # and forwards /select/ only — the query API and the query UI under
+        # /select/vmui.
+        - name: vmauth-victoria-logs
+          port: 8427

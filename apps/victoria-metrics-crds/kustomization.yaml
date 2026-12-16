@@ -17,7 +17,7 @@ kind: Kustomization
 # reasons. The stack ships HTTPRoutes, so it needs eg's Gateway API CRDs; if
 # eg depended on victoria-metrics for its own VM objects, a fresh bootstrap
 # could never start. And victoria-metrics has wait: true, so a failing
-# Grafana or vmsingle upgrade would hold every dependent app back. This app
+# Grafana or VMCluster upgrade would hold every dependent app back. This app
 # depends on nothing.
 #
 # The CRDs are cluster-scoped; the HelmRelease lives in flux-system, which

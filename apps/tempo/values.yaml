@@ -78,13 +78,13 @@ tempo:
   # (rate/errors/duration) series per service and operation, service-graphs
   # gives the edges Grafana's service-graph view renders on the Tempo
   # datasource. Both land in VictoriaMetrics via remote write, so this needs
-  # the sibling apps/victoria-metrics app. If vmsingle is unreachable the
+  # the sibling apps/victoria-metrics app. If vminsert is unreachable the
   # generator logs remote-write errors and drops samples — trace ingest and
   # query keep working. `enabled` only starts the generator component; the
   # processors themselves are switched on per-tenant via `overrides` below.
   metricsGenerator:
     enabled: true
-    remoteWriteUrl: http://vmsingle-victoria-metrics.victoria-metrics.svc.cluster.local:8428/api/v1/write
+    remoteWriteUrl: http://vminsert-victoria-metrics.victoria-metrics.svc.cluster.local:8480/insert/0/prometheus/api/v1/write
     storage:
       # The chart default is /tmp/tempo (an emptyDir); put the generator's
       # remote-write WAL on the PVC instead, as the chart itself recommends
