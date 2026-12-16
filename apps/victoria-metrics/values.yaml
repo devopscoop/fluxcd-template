@@ -136,16 +136,13 @@ vmcluster:
             matchLabels:
               app.kubernetes.io/name: vmstorage
               app.kubernetes.io/instance: victoria-metrics
-      # Replication covers losing one vmstorage, not both, and two spot nodes
-      # from the same capacity pool can be reclaimed together. Keep the
-      # stores on on-demand capacity, per the NodePool contract in
-      # apps/karpenter-custom-resources/nodepool.yaml -- replicated components
-      # included, as in apps/harbor. The stateless pods (vminsert, vmselect,
-      # vmagent, vmalert) run anywhere.
-# >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
-#       nodeSelector:
-#         karpenter.sh/capacity-type: on-demand
-# <<< karpenter
+      # No on-demand pin, here or on any other component of this stack: with
+      # two replicas a spot reclaim takes one and the other carries on, which
+      # is the point of running two. What that leaves open is both going at
+      # once -- two spot nodes from one capacity pool can be reclaimed
+      # together -- which the zone spread above makes less likely but cannot
+      # rule out. Add a nodeSelector for karpenter.sh/capacity-type: on-demand
+      # to vmstorage and alertmanager if that is not acceptable.
     vmselect:
       # See the notes on vmstorage for both flags. Helm merges this map over
       # the vmalert.proxyURL the chart sets here.
@@ -282,14 +279,9 @@ alertmanager:
           resources:
             requests:
               storage: 1Gi
-    # If both replicas go at once nothing pages -- including about the
-    # reclaim itself -- and two spot nodes from one capacity pool can be
-    # reclaimed together. Keep Alertmanager on on-demand capacity, per the
-    # NodePool contract in apps/karpenter-custom-resources/nodepool.yaml.
-# >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
-#     nodeSelector:
-#       karpenter.sh/capacity-type: on-demand
-# <<< karpenter
+    # No on-demand pin -- see the note on vmstorage. If both replicas go at
+    # once nothing pages, including about the reclaim itself, until one is
+    # back.
 
 # Alert routing. Only the default route receiver lives here: the route.routes
 # and receivers lists (Slack channel and message templates, the Watchdog

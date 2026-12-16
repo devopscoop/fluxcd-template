@@ -87,15 +87,12 @@ server:
     limits:
       memory: 512Mi
 
-  # Each replica writes straight to its own PVC, so a spot reclaim risks the
-  # data it had not flushed yet, and two spot nodes from one capacity pool
-  # can be reclaimed together. Keep both on on-demand capacity, per the
-  # NodePool contract in apps/karpenter-custom-resources/nodepool.yaml —
-  # replicated components included, as in apps/harbor.
-# >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
-#   nodeSelector:
-#     karpenter.sh/capacity-type: on-demand
-# <<< karpenter
+  # No on-demand pin: with two replicas a spot reclaim takes one and the
+  # other carries on, which is the point of running two. What that leaves
+  # open is both going at once — two spot nodes from one capacity pool can be
+  # reclaimed together — which the zone spread above makes less likely but
+  # cannot rule out. Add a nodeSelector for
+  # karpenter.sh/capacity-type: on-demand if that is not acceptable.
 
   # Scrape VictoriaLogs' own metrics (ingest rate, active merges, query
   # latency, disk usage, ...). VMServiceScrape is a VictoriaMetrics-operator
