@@ -16,10 +16,24 @@ operatorConfig:
       name: rook-csi-operator-image-set-configmap
     nodePlugin:
       priorityClassName: system-node-critical
+# >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
+#       tolerations:
+#         - key: kubernetes.io/arch
+#           operator: Equal
+#           value: arm64
+#           effect: NoSchedule
+# <<< karpenter
       # https://docs.k0sproject.io/v1.33.1+k0s.1/examples/rook-ceph/#6-deploy-rook
       kubeletDirPath: /var/lib/k0s/kubelet
     controllerPlugin:
       priorityClassName: system-cluster-critical
+# >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
+#       tolerations:
+#         - key: kubernetes.io/arch
+#           operator: Equal
+#           value: arm64
+#           effect: NoSchedule
+# <<< karpenter
 drivers:
   rbd:
     enabled: true

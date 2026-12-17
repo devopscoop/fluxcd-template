@@ -1011,3 +1011,12 @@ defaultRules:
     # Replaced by the VMRule in apps/victoria-metrics/alertmanager-vm.yaml.
     alertmanager.rules:
       enabled: false
+
+# >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
+# syncJob:
+#   tolerations:
+#     - key: kubernetes.io/arch
+#       operator: Equal
+#       value: arm64
+#       effect: NoSchedule
+# <<< karpenter

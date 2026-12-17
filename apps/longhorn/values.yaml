@@ -128,7 +128,13 @@ defaultSettings:
   supportBundleFailedHistoryLimit: ~
   # -- Taint or toleration for system-managed Longhorn components.
   # Specify values using a semicolon-separated list in `kubectl taint` syntax (Example: key1=value1:effect; key2=value2:effect).
-  taintToleration: ~
+  # Every Longhorn image is multi-arch, so the system-managed components
+  # (instance managers, CSI plugin, engine image) may run on the tainted
+  # arm64 Karpenter nodes, as may the manager, driver deployer, UI and global
+  # manager below: apps/karpenter/README.md → "arm64 nodes".
+# >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
+#   taintToleration: kubernetes.io/arch=arm64:NoSchedule
+# <<< karpenter
   # -- Node selector for system-managed Longhorn components.
   # Keep instance-managers (which hold replica data) off spot capacity. Note
   # that Longhorn volumes can only attach on nodes running these components,
@@ -292,7 +298,13 @@ longhornManager:
   # -- PriorityClass for Longhorn Manager.
   priorityClass: *defaultPriorityClassNameRef
   # -- Toleration for Longhorn Manager on nodes allowed to run Longhorn components.
-  tolerations: []
+# >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
+#   tolerations:
+#     - key: kubernetes.io/arch
+#       operator: Equal
+#       value: arm64
+#       effect: NoSchedule
+# <<< karpenter
   ## If you want to set tolerations for Longhorn Manager DaemonSet, delete the `[]` in the line above
   ## and uncomment this example block
   # - key: "key"
@@ -321,7 +333,13 @@ longhornDriver:
   # -- PriorityClass for Longhorn Driver.
   priorityClass: *defaultPriorityClassNameRef
   # -- Toleration for Longhorn Driver on nodes allowed to run Longhorn components.
-  tolerations: []
+# >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
+#   tolerations:
+#     - key: kubernetes.io/arch
+#       operator: Equal
+#       value: arm64
+#       effect: NoSchedule
+# <<< karpenter
   ## If you want to set tolerations for Longhorn Driver Deployer Deployment, delete the `[]` in the line above
   ## and uncomment this example block
   # - key: "key"
@@ -352,7 +370,13 @@ longhornUI:
                     - longhorn-ui
             topologyKey: kubernetes.io/hostname
   # -- Toleration for Longhorn UI on nodes allowed to run Longhorn components.
-  tolerations: []
+# >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
+#   tolerations:
+#     - key: kubernetes.io/arch
+#       operator: Equal
+#       value: arm64
+#       effect: NoSchedule
+# <<< karpenter
   ## If you want to set tolerations for Longhorn UI Deployment, delete the `[]` in the line above
   ## and uncomment this example block
   # - key: "key"
@@ -372,6 +396,11 @@ longhornGlobalManager:
 # >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
 #   nodeSelector:
 #     karpenter.sh/capacity-type: on-demand
+#   tolerations:
+#     - key: kubernetes.io/arch
+#       operator: Equal
+#       value: arm64
+#       effect: NoSchedule
 # <<< karpenter
 ingress:
   # -- Setting that allows Longhorn to generate ingress records for the Longhorn UI service.

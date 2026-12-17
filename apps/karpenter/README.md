@@ -47,24 +47,32 @@ arm64 (Graviton) nodes that only takes pods that opt in. Its nodes carry the
 taint `kubernetes.io/arch=arm64:NoSchedule`, and a pod opts in by tolerating
 it.
 
-The template's own workloads opt in wherever every image they run is
-multi-arch. Each gets the toleration from a `karpenter` marker block, in its
-`values.yaml` or its manifest, so on EKS most of the template can run on
-arm64 nodes.
+The template's own workloads opt in unless an image they run is known to
+have no arm64 build. Each gets the toleration from a `karpenter` marker
+block, in its `values.yaml` or its manifest, so on EKS nearly all of the
+template can run on arm64 nodes.
 
-These are left on amd64, and the list is the place to look before adding a
-toleration to one of them:
+Two apps are left on amd64:
 
-| Workload | Why it has no toleration |
-| --- | --- |
-| `apps/harbor` | The goharbor images are amd64 only. |
-| `apps/radicle` | The seed-node image is amd64 only. |
-| Woodpecker agent (`apps/woodpecker`) | The Kubernetes backend pins every step pod to the agent's own architecture, so an arm64 agent would send every pipeline to arm64, whatever its step images support. The server is opted in. |
-| falcon-kac and the image analyzer (`apps/falcon-platform`) | Their images sit in CrowdStrike's private registry and weren't checked. The sensor DaemonSet is opted in, as every arm64 node needs it. |
-| Flux controllers | Multi-arch, but their Deployments are patched in `flux/flux-system/flux-instance.yaml`, which this doesn't touch. |
-| CNPG databases, Karpenter itself | Pinned to the managed node group, which Karpenter's taints don't reach. |
-| `apps/longhorn`, `apps/rook-ceph*`, `apps/metallb` | Not part of an EKS deploy. Their node components would all need the toleration before a pod with one of their volumes could run on an arm64 node. |
-| Pods an app creates at run time (Woodpecker steps, Helm test pods, the VictoriaMetrics chart's hook Jobs) | Short-lived, and for CI steps the images are the pipeline author's. |
+- **`apps/harbor`**: the goharbor images are amd64 only.
+- **`apps/radicle`**: the seed-node image is amd64 only.
+
+Three things to know about the rest:
+
+- **Woodpecker pipelines follow the agent.** The Kubernetes backend gives
+  every step pod a `kubernetes.io/arch` nodeSelector matching the agent's
+  own architecture. An agent on an arm64 node sends all of its pipelines to
+  arm64 nodes, where a step whose image has no arm64 build fails with `exec
+  format error`. Remove the agent's toleration in `apps/woodpecker` to keep
+  pipelines on amd64.
+- **falcon-kac and the image analyzer were not checked.** Their images sit
+  in CrowdStrike's private registry. They are opted in anyway; if a pod
+  fails with `exec format error` or can't pull, remove its toleration in
+  `apps/falcon-platform`.
+- **Some pods have nothing to opt in to.** CNPG databases and Karpenter
+  itself are pinned to the managed node group, which has no arm64 taint and
+  whatever architecture aws-eks-template gave it. `apps/metallb` is not part
+  of an EKS deploy.
 
 ### Opting a workload in
 

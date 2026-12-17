@@ -36,6 +36,15 @@ falcon-sensor:
       repository: registry.crowdstrike.com/falcon-sensor/release/falcon-sensor
       digest: sha256:26d60f33c9f651b598dccb78d42363a06ae5741f6c16176aa21c88d84b091027 # 8.10.0-19402-1
 falcon-kac:
+  # Not checked for an arm64 build (the registry is private); opted in to
+  # find out. Same for the image analyzer below.
+# >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
+#   tolerations:
+#     - key: kubernetes.io/arch
+#       operator: Equal
+#       value: arm64
+#       effect: NoSchedule
+# <<< karpenter
   image:
     repository: registry.crowdstrike.com/falcon-kac/release/falcon-kac
     digest: sha256:c72ef408a26a340aff7bc24d02f53e618f9895115ad39873beb8e0ab0905bb8e # 8.10.0-3901
@@ -53,5 +62,12 @@ falcon-image-analyzer:
   # crowdstrikeConfig.agentRuntime (docker|containerd|crio|podman).
   deployment:
     enabled: true
+# >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
+#   tolerations:
+#     - key: kubernetes.io/arch
+#       operator: Equal
+#       value: arm64
+#       effect: NoSchedule
+# <<< karpenter
   image:
     digest: sha256:2670a66c025fa9ce43e3752edd90e63556df711d816ec0a8b9b2a3cc0dbcf471 # 1.0.26
