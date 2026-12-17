@@ -107,16 +107,3 @@ spec:
   # cluster.
   limits:
     cpu: 1000
-
-  disruption:
-    # Consolidate whenever nodes are empty or underutilized (the point of
-    # running Karpenter).
-    #
-    # Long-running pods are not shielded from these moves; they are made safe
-    # to move instead (replicas with a PodDisruptionBudget, or a writer that
-    # buffers through the restart). karpenter.sh/do-not-disrupt is for pods
-    # that run to completion and can't resume — Jobs, CronJobs, CI steps —
-    # where it holds a node only until the work finishes. On a long-running
-    # pod it blocks consolidation of the whole node for good and holds up
-    # upgrades until terminationGracePeriod (above) runs out.
-    consolidationPolicy: WhenEmptyOrUnderutilized
