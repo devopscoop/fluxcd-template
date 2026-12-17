@@ -3,7 +3,7 @@
 # apps/opencost's "opencost" Service, port "http" (:9003), standard /metrics
 # path (verified in opencost-helm-chart 2.5.33, matching apps/opencost's
 # pin). The "OpenCost / Overview" dashboard in apps/victoria-metrics reads
-# these series back out of vmsingle.
+# these series back out of VictoriaMetrics.
 #
 # Ships with the app (listed in this app's kustomization.yaml), so it
 # applies exactly when OpenCost does — EKS only, via deploy.sh's app list.
@@ -12,8 +12,8 @@
 #
 # The exporter also re-emits kube_node_labels with one label_* per Kubernetes
 # node label. On Karpenter nodes that came to 44-48 labels per series, past
-# vmsingle's -maxLabelsPerTimeseries default of 40, so vmsingle dropped every
-# one (RowsRejectedOnIngestion) -- the same failure as the kubelet labelmap in
+# VictoriaMetrics's -maxLabelsPerTimeseries default of 40, so it dropped
+# every one (RowsRejectedOnIngestion) -- the same failure as the kubelet labelmap in
 # apps/victoria-metrics/values.yaml. The metricRelabelConfigs below strip two
 # groups of labels from that metric only (the if: leaves every cost series
 # alone): Karpenter's karpenter.k8s.aws/instance-* hardware metadata (14-15

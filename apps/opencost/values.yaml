@@ -1,9 +1,9 @@
 # OpenCost cost-monitoring exporter (https://opencost.io). Exporter only: no
 # bundled Prometheus and no UI. It reads cluster usage out of the sibling
-# apps/victoria-metrics stack (vmsingle speaks enough of the Prometheus API),
+# apps/victoria-metrics stack,
 # computes cost from cloud list/spot pricing, and serves the result on
 # :9003/metrics, which the VMServiceScrape in this app's vm.yaml scrapes
-# back into vmsingle. The
+# back into VictoriaMetrics. The
 # "OpenCost / Overview" Grafana dashboard in apps/victoria-metrics reads
 # those series (node_total_hourly_cost, pv_hourly_cost, ...).
 #
@@ -21,7 +21,7 @@ opencost:
       enabled: false
     external:
       enabled: true
-      url: http://vmsingle-victoria-metrics.victoria-metrics.svc.cluster.local:8428
+      url: http://vmselect-victoria-metrics.victoria-metrics.svc.cluster.local:8481/select/0/prometheus
   exporter:
     # The cluster's identifier in exported metrics (useful the day several
     # clusters share one TSDB). project1-dev is rewritten to the real cluster

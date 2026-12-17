@@ -2,10 +2,10 @@
 
 The metrics half of the VictoriaMetrics observability stack, via the [victoria-metrics-k8s-stack](https://docs.victoriametrics.com/helm/victoria-metrics-k8s-stack/) chart:
 
-- **vmsingle** — the metrics store (single-node, 30d retention, 20Gi PVC). Remote-write endpoint: `http://vmsingle-victoria-metrics.victoria-metrics.svc.cluster.local:8428/api/v1/write`; query UI at `https://vmui.project1-dev.devops.coop` (under `/vmui`).
-- **vmagent** — scrapes the cluster (kubelet, cAdvisor, apiserver, CoreDNS, kube-state-metrics, node-exporter, and anything selected by VM scrape CRs) and remote-writes to vmsingle.
-- **vmalert** — evaluates the chart's default alerting/recording rules (the upstream kube-prometheus rule set, fetched by the chart's sync-job) plus any `VMRule`/`PrometheusRule` objects in the cluster.
-- **Alertmanager** — 1Gi PVC for silences and the notification log; UI at `https://alertmanager.project1-dev.devops.coop`.
+- **VMCluster** — the metrics store (30d retention): two `vmstorage` pods that each hold a full copy of every series (`replicationFactor: 2`, one PVC each), two `vminsert` and two `vmselect`. Remote-write endpoint: `http://vminsert-victoria-metrics.victoria-metrics.svc.cluster.local:8480/insert/0/prometheus/api/v1/write`; query API: `http://vmselect-victoria-metrics.victoria-metrics.svc.cluster.local:8481/select/0/prometheus`; query UI at `https://vmui.project1-dev.devops.coop/select/0/vmui/`. The `0` is the default tenant.
+- **vmagent** — two replicas; each scrapes the cluster (kubelet, cAdvisor, apiserver, CoreDNS, kube-state-metrics, node-exporter, and anything selected by VM scrape CRs) and remote-writes to vminsert.
+- **vmalert** — two replicas; each evaluates the chart's default alerting/recording rules (the upstream kube-prometheus rule set, fetched by the chart's sync-job) plus any `VMRule`/`PrometheusRule` objects in the cluster.
+- **Alertmanager** — two replicas that gossip silences and the notification log to each other, each with a 1Gi PVC; UI at `https://alertmanager.project1-dev.devops.coop`.
 - **VictoriaMetrics operator** — reconciles the `VM*` CRs above and converts prometheus-operator objects (`ServiceMonitor`, `PodMonitor`, `PrometheusRule`, `Probe`, `ScrapeConfig`) into their VM equivalents, so charts written for prometheus-operator plug in unchanged.
 - **Grafana** — at `https://grafana.project1-dev.devops.coop`, provisioned with datasources for VictoriaMetrics (this app), VictoriaLogs (`apps/victoria-logs`), Tempo (`apps/tempo`), and Alertmanager.
 
@@ -13,7 +13,7 @@ The metrics half of the VictoriaMetrics observability stack, via the [victoria-m
 
 victoria-metrics + victoria-logs + tempo + otel-collector + goalert form the observability stack, and it is a required part of this template: every app ships its own VM scrape/rule objects (AGENTS.md → "Monitoring conventions").
 
-The VictoriaMetrics CRDs (`operator.victoriametrics.com`) come from `apps/victoria-metrics-crds`, not from this chart (its `victoria-metrics-operator.crds` install is off). That app installs nothing but the CRDs and depends on nothing, so every app with VM objects — this one included — can depend on it without depending on the whole stack. The stack itself can't be that dependency: it ships HTTPRoutes, so it needs eg's Gateway API CRDs, and it has `wait: true`, so a failing Grafana or vmsingle upgrade would hold every dependent app. The CRDs carry `helm.sh/resource-policy: keep`, because deleting a CRD deletes every object of its kind.
+The VictoriaMetrics CRDs (`operator.victoriametrics.com`) come from `apps/victoria-metrics-crds`, not from this chart (its `victoria-metrics-operator.crds` install is off). That app installs nothing but the CRDs and depends on nothing, so every app with VM objects — this one included — can depend on it without depending on the whole stack. The stack itself can't be that dependency: it ships HTTPRoutes, so it needs eg's Gateway API CRDs, and it has `wait: true`, so a failing Grafana or VictoriaMetrics upgrade would hold every dependent app. The CRDs carry `helm.sh/resource-policy: keep`, because deleting a CRD deletes every object of its kind.
 
 The operator *converts* prometheus-operator objects (`ServiceMonitor`, `PodMonitor`, `PrometheusRule`, …) but does not install their `monitoring.coreos.com` CRDs, so a chart's `serviceMonitor.enabled` toggle fails the apply here — write a `VMServiceScrape`/`VMPodScrape` instead (AGENTS.md → "Monitoring conventions"). If a chart ever leaves no other option, install the [prometheus-operator-crds](https://artifacthub.io/packages/helm/prometheus-community/prometheus-operator-crds) chart as its own app; from this chart's perspective those CRDs are read-only inputs, so there is no conflict with whoever installs them.
 
@@ -39,6 +39,34 @@ To enable it on an already-deployed cluster instead, uncomment the `>>> slack` b
 
 The bundled alert rules assume a severity ladder that Alertmanager only enforces if `inhibit_rules` are configured, and this chart doesn't ship them — its default values carry the standard three only as a commented-out example. values.yaml's slack block therefore declares them: critical mutes warning+info for the same alertname+namespace, warning mutes info likewise, and `InfoInhibitor` mutes every info alert in its namespace. `InfoInhibitor` is a bundled meta-alert (severity=none, no `for:` delay) that fires whenever a severity=info alert is pending or firing in a namespace, and stops when a warning/critical alert fires there — so info alerts never notify on their own, but automatically ride along as context when something real breaks in the same namespace. Per its upstream runbook it must never reach a receiver itself, hence the blackhole route; being routed to a blackhole doesn't stop it working as an inhibition source. Without all this, every transient info blip pages: a falcon-kac pod replacement briefly fills its 2-pod ResourceQuota, `KubeQuotaFullyUsed` (info) goes pending, and InfoInhibitor paged GoAlert through the catch-all within seconds — twice in one day (2026-09-08). Two more inhibit rules target the Watchdog alert, holding it back while this cluster can't page: one for `GoAlertDown`, `GoAlertEngineNotCycling` or `GoAlertNotificationsNotLeaving` (apps/goalert/vmrule.yaml), and one for `AlertmanagerFailedToSendAlerts` on the `webhook` integration (alertmanager-vm.yaml). With a heartbeat monitor watching the Watchdog, the beats stop and the watching GoAlert pages; with Watchdog still blackholed, they do nothing.
 
+## High availability
+
+Everything on the alerting path runs as two replicas, spread across nodes (required) and zones (preferred), each with a PodDisruptionBudget of one, so a spot reclaim, a Karpenter consolidation or a node drain takes one replica and the other carries on.
+
+| Component | Replicas | What makes two safe |
+| --- | --- | --- |
+| vmstorage | 2 | `replicationFactor: 2` — vminsert writes every sample to both, and vmselect answers from whichever is up |
+| vminsert, vmselect | 2 each | Stateless, behind their Services |
+| vmagent | 2 | Both scrape every target; `dedup.minScrapeInterval: 20s` on vmstorage and vmselect keeps one sample of each pair |
+| vmalert | 2 | Both evaluate every rule; Alertmanager deduplicates the alerts, and the same dedup setting folds the recording rules |
+| Alertmanager | 2 | Gossip between the replicas; vmalert sends to both |
+
+What this costs and what it leaves out:
+
+- **Disk and memory double.** Each vmstorage holds a full copy, so the PVC size in values.yaml is the usable capacity, not half of the total.
+- **Resolution is capped at 20s.** `dedup.minScrapeInterval` keeps one sample per series per 20s, which matches the scrape and evaluation interval. A scrape or a pushed metric with a shorter interval is thinned to that. Raise the scrape interval and this flag together, never one without the other.
+- **Two replicas survive one loss.** While one vmstorage is down the other takes all writes with a single copy; the returning pod is not backfilled, and vmselect covers the hole from the copy that stayed up. Losing both volumes loses the data.
+- **Needs at least two schedulable nodes.** The hostname spread is `DoNotSchedule`, so on a one-node cluster the second replicas stay Pending and this app's Flux health check fails. Relax it to `ScheduleAnyway` there.
+- **Grafana, kube-state-metrics and the operator stay single.** None is on the alerting path: Grafana keeps its state in a local SQLite file and needs an external database before it can run two replicas, and a kube-state-metrics or operator restart is a gap of seconds in its own metrics. VictoriaLogs (`apps/victoria-logs`) stays a single replica on purpose — it cannot replicate, so the collector buffers through its restarts instead; its README has the reasoning. Traces (`apps/tempo`) are still a single pod.
+
+### Moving an existing cluster from vmsingle
+
+The chart allows only one of vmsingle and vmcluster, so this change removes the VMSingle and starts the VMCluster **empty**: dashboards lose their history, and alerts with a long `for:` or a long range start over. The operator deletes the vmsingle Deployment with the CR; check what your StorageClass's reclaim policy does to its volume before merging if you want the data.
+
+[`vmctl vm-native`](https://docs.victoriametrics.com/victoriametrics/vmctl/) copies history from a single-node instance (`http://<vmsingle>:8428`) into a cluster (`http://vminsert-victoria-metrics:8480/insert/0/prometheus`), but it needs both running at once, which the chart won't do for you. The workable order is to keep the old volume (set its PersistentVolume to `Retain` before merging), merge, then start a throwaway single-node VictoriaMetrics on that volume and run vmctl from it. No migration has been run against this template; rehearse it on a non-production cluster first, or accept starting empty.
+
+In the same change, anything outside this repo that used the vmsingle Service needs the new URLs above: writers move to vminsert, readers to vmselect. The apps here that hardcode them (`apps/otel-collector`, `apps/tempo`, `apps/opencost`) are already updated.
+
 ## Enabling this app
 
 deploy.sh's `core_app_list` registers `victoria-metrics-crds.yaml`, `victoria-metrics.yaml`, `victoria-logs.yaml`, `tempo.yaml`, `otel-collector.yaml`, `goalert.yaml` (plus `cnpg.yaml` for GoAlert's database) in `flux/flux-system/kustomization.yaml` at bootstrap.
@@ -49,4 +77,4 @@ deploy.sh's `core_app_list` registers `victoria-metrics-crds.yaml`, `victoria-me
 - The chart's sync-job fetches the default dashboards and rules from raw.githubusercontent.com at install time, and at every Grafana pod start the plugins download from grafana.com and the `grafana.dashboards` entries in values.yaml (the per-app dashboards) download from grafana.com and raw.githubusercontent.com — all of it needs internet egress.
 - Upgrading the chart: keep `apps/victoria-metrics-crds/ocirepo.yaml` on the `victoria-metrics-operator-crds` release whose appVersion matches the operator this chart bundles (`helm show chart` on the `victoria-metrics-operator` subchart in the new k8s-stack version). Bump the CRDs first, or in the same commit: Flux upgrades `victoria-metrics-crds` before `victoria-metrics` because of the dependsOn.
 - Migrating a repo that predates `victoria-metrics-crds` (it had `apps/victoria-metrics-custom-resources`): in the same change that pulls this in, replace `victoria-metrics-custom-resources.yaml` with `victoria-metrics-crds.yaml` in `flux/flux-system/kustomization.yaml` — a resources entry naming a deleted file breaks the whole flux-system build — and move any repo-local files from the old app into the app they monitor. On the cluster nothing needs doing by hand. The new HelmRelease takes ownership of the existing CRDs, which this chart had installed from its `crds/` directory; Helm never deletes those, so turning the chart's CRDs off removes nothing. Flux prunes the old Kustomization's objects from the `victoria-metrics` namespace as the moved copies appear in each app's namespace. Pod scrapes without a `jobLabel` start new series under `job="<app namespace>/<name>"`; no shipped rule or dashboard matches on the old `victoria-metrics/<name>` value.
-- vmsingle and Alertmanager are singletons; on EKS, deploy.sh pins them to on-demand capacity (the `>>> karpenter` blocks in values.yaml).
+- Nothing in this stack is pinned to on-demand capacity: every component on the alerting path has two replicas, so a spot reclaim takes one and the other carries on. Two spot nodes from one capacity pool can still be reclaimed together; the zone spread makes that less likely, and a `karpenter.sh/capacity-type: on-demand` nodeSelector on vmstorage and Alertmanager rules it out.

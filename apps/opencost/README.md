@@ -6,12 +6,12 @@ deployed as a metrics exporter only (no bundled Prometheus, no UI).
 ## How it's wired
 
 The exporter reads cluster usage from the sibling VictoriaMetrics stack
-(vmsingle's Prometheus-compatible API), prices it against cloud list/spot
+(VictoriaMetrics's Prometheus-compatible API), prices it against cloud list/spot
 rates, and serves cost metrics (`node_total_hourly_cost`, `pv_hourly_cost`,
 per-container allocation, ...) on `:9003/metrics`. Two apps:
 
 - **apps/opencost** (this app) — the exporter itself, plus `vm.yaml`, which
-  scrapes the exporter back into vmsingle.
+  scrapes the exporter back into VictoriaMetrics.
 - **apps/victoria-metrics** — the official "OpenCost / Overview" Grafana
   dashboard (grafana.com 22208), pulled from grafana.com by Grafana's
   download-dashboards init container at every pod start (the

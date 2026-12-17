@@ -18,11 +18,12 @@ All three pipelines get the `k8s_attributes` processor (node-scoped) and
 
 - **logs** — OTLP + `file_log` (pod stdout/stderr) →
   `http://victoria-logs-server.victoria-logs.svc.cluster.local:9428/insert/opentelemetry/v1/logs`
-  (`apps/victoria-logs`)
+  (`apps/victoria-logs`), through a 512MiB queue on each node's disk that
+  holds logs while VictoriaLogs restarts
 - **traces** — OTLP → `tempo.tempo.svc.cluster.local:4317`, OTLP gRPC,
   plaintext in-cluster (`apps/tempo`)
 - **metrics** — OTLP →
-  `http://vmsingle-victoria-metrics.victoria-metrics.svc.cluster.local:8428/api/v1/write`,
+  `http://vminsert-victoria-metrics.victoria-metrics.svc.cluster.local:8480/insert/0/prometheus/api/v1/write`,
   Prometheus remote write (`apps/victoria-metrics`)
 
 The metrics pipeline only carries metrics that applications **push** over

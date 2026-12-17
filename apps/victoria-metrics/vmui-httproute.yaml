@@ -18,8 +18,10 @@ spec:
             type: PathPrefix
             value: /
       backendRefs:
-        # The operator names the Service vmsingle-<VMSingle CR name>; the CR is
-        # named after fullnameOverride in values.yaml. The query UI lives under
-        # /vmui on the same port that serves the query and write APIs.
-        - name: vmsingle-victoria-metrics
-          port: 8428
+        # The operator names the Service vmselect-<VMCluster CR name>; the CR
+        # is named after fullnameOverride in values.yaml. The query UI lives
+        # under /select/0/vmui/ (0 is the default tenant) on the port that
+        # serves the query API. Writes go to vminsert, which this route does
+        # not expose.
+        - name: vmselect-victoria-metrics
+          port: 8481

@@ -1,6 +1,6 @@
 # "Tempo (single binary)" — ingest rate, API latency by route, S3 backend
 # latency, blocklist/compaction/flush health, and the metrics-generator's
-# remote-write into vmsingle — fed by vmservicescrape.yaml next to this file.
+# remote-write into VictoriaMetrics — fed by vmservicescrape.yaml next to this file.
 # Provisioned by the stack's Grafana sidecar (grafana_dashboard=1, any
 # namespace).
 #
@@ -536,7 +536,7 @@ data:
         {
           "id": 10,
           "type": "timeseries",
-          "title": "Generator remote-write to vmsingle /s",
+          "title": "Generator remote-write to VictoriaMetrics /s",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"

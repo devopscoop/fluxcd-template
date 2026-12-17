@@ -4,7 +4,7 @@ metadata:
   name: opencost
   namespace: flux-system
 spec:
-  # OpenCost queries vmsingle at runtime (see apps/opencost/values.yaml);
+  # OpenCost queries VictoriaMetrics at runtime (see apps/opencost/values.yaml);
   # victoria-metrics has wait: true, so depending on it keeps a fresh
   # bootstrap from crashlooping the exporter while the TSDB is still coming
   # up. It also covers the CRD ordering for the scrape in apps/opencost/vm.yaml

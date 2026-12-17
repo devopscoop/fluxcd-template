@@ -35,14 +35,45 @@ upstream data-ingestion docs.)
   `kubectl -n victoria-logs port-forward svc/victoria-logs-server 9428`,
   then open `http://localhost:9428/select/vmui`.
 
+## Availability
+
+VictoriaLogs runs as **one replica**, and the design goal is that its
+restarts lose nothing, not that it never restarts:
+
+- **Ingestion** — `apps/otel-collector` keeps a queue on each node's disk
+  (512MiB) and retries without a time limit, so logs produced while
+  VictoriaLogs is down are delivered when it is back. Past a full queue the
+  collector stops reading pod log files until there is room, so the files on
+  the node become the buffer; logs pushed to the collector over OTLP are
+  rejected at that point.
+- **Queries** — fail for the minute or two a restart takes. So does the
+  evaluation of any alert rule that queries logs.
+- **Restarts on EKS** — the `karpenter` block in values.yaml pins the pod to
+  on-demand capacity, so spot reclaims never take it. Karpenter still moves
+  it when it consolidates, expires or replaces the node underneath, and each
+  move is one of those restarts.
+
+Why not more replicas: VictoriaLogs does not replicate, in any edition. The
+alternatives were weighed and set aside:
+
+- **Two independent replicas, each sent every log** (upstream's
+  high-availability layout) keeps queries up through a node loss, but stores
+  and ingests everything twice, and the copies drift whenever one is down
+  longer than the writer can buffer for it.
+- **Cluster mode** only shards: ingestion continues with a storage node
+  down, but queries fail (or return about half the matching logs, if partial
+  responses are allowed) until it is back, twice as often as with one pod,
+  and upstream prefers single-node whenever one host can carry the load.
+- **A store on object storage** (Loki, say) is the only route to real
+  replication, and a migration of the datasource, the alert rules and the
+  dashboards.
+
 ## Durability caveat
 
-Open-source single-node VictoriaLogs has **no object-storage backend** —
-every log lives only on the pod's PVC, so durability is exactly the
-durability of the underlying PV (e.g. a single-AZ EBS volume). Losing the
-volume loses the logs. If that's not acceptable, back the PVC up externally
-(e.g. EBS snapshots); the paid cluster version is the alternative with
-replicated storage.
+VictoriaLogs has **no object-storage backend** — every log lives only on the
+pod's PVC, so durability is exactly the durability of the underlying PV
+(e.g. a single-AZ EBS volume). Losing the volume loses the logs. If that's
+not acceptable, back the PVC up externally (e.g. EBS snapshots).
 
 ## Notes
 

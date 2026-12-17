@@ -5,8 +5,9 @@ metadata:
   namespace: flux-system
 spec:
   # The operator's CRDs come from victoria-metrics-crds (this app's chart has
-  # its own CRD install turned off), and this app's VM* objects (VMSingle,
-  # VMAgent, VMAlert, flux-vm.yaml, the chart's bundled rules) need them
+  # its own CRD install turned off), and this app's VM* objects (the
+  # VictoriaMetrics store itself, VMAgent, VMAlert, flux-vm.yaml, the chart's
+  # bundled rules) need them
   # first. Apps that need the running stack, not just its CRDs (goalert,
   # tempo, otel-collector, opencost, ...) depend on this app in turn.
   dependsOn:

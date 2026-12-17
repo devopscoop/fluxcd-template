@@ -65,8 +65,8 @@ spec:
         # c7a.medium's 940m allocatable CPU and 710Mi of its 1443Mi memory —
         # roughly half the node before it hosts anything of consequence. The
         # singletons that pin themselves to on-demand capacity (goalert,
-        # tempo, victoria-metrics, nxrm-ha and friends) have little room
-        # to absorb that, and several run memory request == limit.
+        # tempo, nxrm-ha and friends) have little room to absorb that, and
+        # several run memory request == limit.
         #
         # "large" (2 vCPU / 4 GiB) is the smallest size leaving real headroom.
         # Karpenter still consolidates onto the cheapest instance at or above
@@ -79,14 +79,31 @@ spec:
       # accumulate drift (getting-started default).
       expireAfter: 720h
 
+      # How long a node being replaced may wait for its pods before Karpenter
+      # deletes whatever is left and terminates the instance. Without it a
+      # drain waits forever on a pod annotated karpenter.sh/do-not-disrupt or
+      # held by a PodDisruptionBudget, so one stuck pod can pin a node on an
+      # old AMI or Kubernetes version indefinitely — upstream says not to
+      # set expireAfter without this when such pods exist. With it, a node
+      # carrying a do-not-disrupt pod also becomes eligible for drift
+      # replacement, which is how EKS upgrades reach Karpenter's nodes.
+      #
+      # 2h because the only annotated pods in this template are Woodpecker's
+      # pipeline steps (apps/woodpecker), and Woodpecker's default pipeline
+      # timeout is an hour: a step that has just started still finishes.
+      # Raise it if a cluster runs longer Jobs.
+      #
+      # Two things to know:
+      # - It is a hard stop for everything on the node, PodDisruptionBudgets
+      #   included: after 2h a pod its budget was still protecting is deleted
+      #   anyway.
+      # - Changing it drifts every node in this NodePool, so the first
+      #   rollout replaces them all once (the nodes being replaced still
+      #   drain under their old value).
+      terminationGracePeriod: 2h
+
   # Cap on total resources this NodePool may provision — a runaway-workload
   # blast-radius limit, not a target. Getting-started default; tune per
   # cluster.
   limits:
     cpu: 1000
-
-  disruption:
-    # Consolidate whenever nodes are empty or underutilized (the point of
-    # running Karpenter), after the node has been disruptable for 1m.
-    consolidationPolicy: WhenEmptyOrUnderutilized
-    consolidateAfter: 1m
