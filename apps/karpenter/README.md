@@ -9,7 +9,8 @@ this order via `dependsOn`:
    directory on upgrade). Keep its version in lockstep with the main chart.
 2. `apps/karpenter` — the controller, installed into kube-system with
    `crds: Skip`.
-3. `apps/karpenter-custom-resources` — the default NodePool and EC2NodeClass.
+3. `apps/karpenter-custom-resources` — the default NodePool and EC2NodeClass,
+   plus the opt-in arm64 NodePool (see "arm64 nodes" below).
 
 The AWS side (controller IRSA role, `karpenter-node` role, interruption
 queue, `karpenter.sh/discovery` tags) lives in aws-eks-template
@@ -33,6 +34,70 @@ reasoning:
   waits for its pods, annotated or protected by a PodDisruptionBudget, before
   they are deleted regardless. Raise it if a cluster runs Jobs longer than
   that.
+
+## arm64 nodes
+
+The default NodePool launches amd64 nodes only. Nothing checks that a pod's
+images have an arm64 build before it is scheduled, so letting that pool
+launch arm64 nodes would put amd64-only images on them, where they crash
+with `exec format error` or fail to pull.
+
+`apps/karpenter-custom-resources/nodepool-arm64.yaml` is a second pool for
+arm64 (Graviton) nodes that only takes pods that opt in. Its nodes carry the
+taint `kubernetes.io/arch=arm64:NoSchedule`. It ships switched off, behind
+the `karpenter-arm64` marker:
+
+```shell
+./toggle_blocks.sh --enable karpenter-arm64
+```
+
+That lists the NodePool in the app's `kustomization.yaml` and adds a
+toleration for the taint to the two node agents that need one, falcon-sensor
+(`apps/falcon-platform`) and the otel-collector agent
+(`apps/otel-collector`). Both blocks continue the tolerations list their
+`karpenter` block opens, so the `karpenter` marker has to be on too.
+
+### Opting a workload in
+
+Give the pod a toleration for the taint, after checking that every image it
+runs has an arm64 build (init containers, sidecars and image volumes
+included):
+
+```yaml
+tolerations:
+  - key: kubernetes.io/arch
+    operator: Equal
+    value: arm64
+    effect: NoSchedule
+```
+
+```shell
+docker buildx imagetools inspect <image>   # lists linux/arm64 when it has one
+```
+
+A pod with the toleration and nothing else can run on either pool. Karpenter
+launches from the arm64 pool first, because it has the higher `weight`, and
+falls back to the default pool when the arm64 pool can't be used. The
+scheduler still places the pod on an existing node of either architecture
+when one has room. To keep a pod on arm64 only, add a
+`kubernetes.io/arch: arm64` nodeSelector as well.
+
+### Before enabling it
+
+- **Every DaemonSet has to tolerate the taint**, or the arm64 nodes come up
+  without it. The EKS add-ons, node-exporter and `apps/registry-mirrors`
+  already tolerate every `NoSchedule` taint. Check any DaemonSet a cluster
+  adds on top of this template.
+- **A second pool can cost more than it saves.** Only opted-in pods can fill
+  an arm64 node, and every node carries the DaemonSets' requests. If the
+  opted-in pods don't fill a node between them, the cluster ends up with
+  more nodes, not cheaper ones.
+- **arm64 is not always the cheaper or steadier choice.** Compare spot
+  prices, placement scores and interruption rates for the region first
+  (`aws ec2 describe-spot-price-history`, `aws ec2
+  get-spot-placement-scores`). The pool's `weight` is a fixed preference,
+  not a price comparison.
+- **The two pools' `limits` add up.** Each pool has its own cap.
 
 ## TODO
 
