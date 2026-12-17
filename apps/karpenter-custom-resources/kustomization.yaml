@@ -9,9 +9,6 @@ kind: Kustomization
 resources:
   - ec2nodeclass.yaml
   - nodepool.yaml
-  # The opt-in arm64 (Graviton) pool. Enable it together with the
-  # karpenter-arm64 blocks in the node agents' values.yaml files, which let
-  # them onto its tainted nodes (apps/karpenter/README.md → "arm64 nodes").
-# >>> karpenter-arm64: NOT auto-enabled by deploy.sh — run ./toggle_blocks.sh --enable karpenter-arm64 (apps/karpenter/README.md)
-#   - nodepool-arm64.yaml
-# <<< karpenter-arm64
+  # The arm64 (Graviton) pool. Its nodes are tainted, so it launches nothing
+  # until a pod opts in (apps/karpenter/README.md → "arm64 nodes").
+  - nodepool-arm64.yaml

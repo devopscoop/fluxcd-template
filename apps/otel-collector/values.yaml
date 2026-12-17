@@ -385,19 +385,15 @@ priorityClassName: system-node-critical
 
 # The per-node collector must also cover nodes tainted CriticalAddonsOnly
 # (the managed node group reserved for scheduling-critical workloads and
-# databases — see aws-eks-template), or their logs stop shipping.
+# databases — see aws-eks-template) and the tainted arm64 nodes
+# (apps/karpenter-custom-resources/nodepool-arm64.yaml), or their logs stop
+# shipping. The collector image is multi-arch.
 # >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
 # tolerations:
 #   - key: CriticalAddonsOnly
 #     operator: Exists
-# <<< karpenter
-# ...and the tainted arm64 nodes (apps/karpenter-custom-resources/
-# nodepool-arm64.yaml). Continues the tolerations list the karpenter block
-# above opens, so enable it only with that one on. The collector image is
-# multi-arch.
-# >>> karpenter-arm64: NOT auto-enabled by deploy.sh — run ./toggle_blocks.sh --enable karpenter-arm64 (apps/karpenter/README.md)
 #   - key: kubernetes.io/arch
 #     operator: Equal
 #     value: arm64
 #     effect: NoSchedule
-# <<< karpenter-arm64
+# <<< karpenter

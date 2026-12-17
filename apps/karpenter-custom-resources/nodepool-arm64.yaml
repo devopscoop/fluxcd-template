@@ -1,6 +1,7 @@
-# An opt-in pool of arm64 (Graviton) nodes, next to the amd64 default pool in
-# nodepool.yaml. Listed in kustomization.yaml by the karpenter-arm64 marker
-# block; apps/karpenter/README.md → "arm64 nodes" has the procedure.
+# A pool of arm64 (Graviton) nodes, next to the amd64 default pool in
+# nodepool.yaml. Always deployed, but its nodes are tainted, so it launches
+# nothing until a pod opts in with a toleration: apps/karpenter/README.md →
+# "arm64 nodes".
 #
 # https://karpenter.sh/docs/concepts/nodepools/
 apiVersion: karpenter.sh/v1

@@ -10,7 +10,7 @@ this order via `dependsOn`:
 2. `apps/karpenter` — the controller, installed into kube-system with
    `crds: Skip`.
 3. `apps/karpenter-custom-resources` — the default NodePool and EC2NodeClass,
-   plus the opt-in arm64 NodePool (see "arm64 nodes" below).
+   plus the tainted arm64 NodePool (see "arm64 nodes" below).
 
 The AWS side (controller IRSA role, `karpenter-node` role, interruption
 queue, `karpenter.sh/discovery` tags) lives in aws-eks-template
@@ -44,18 +44,13 @@ with `exec format error` or fail to pull.
 
 `apps/karpenter-custom-resources/nodepool-arm64.yaml` is a second pool for
 arm64 (Graviton) nodes that only takes pods that opt in. Its nodes carry the
-taint `kubernetes.io/arch=arm64:NoSchedule`. It ships switched off, behind
-the `karpenter-arm64` marker:
+taint `kubernetes.io/arch=arm64:NoSchedule`. The pool is always deployed and
+launches nothing until a pod tolerates that taint, so a cluster with no
+opted-in workloads has no arm64 nodes.
 
-```shell
-./toggle_blocks.sh --enable karpenter-arm64
-```
-
-That lists the NodePool in the app's `kustomization.yaml` and adds a
-toleration for the taint to the two node agents that need one, falcon-sensor
+The two node agents that need a toleration for the taint, falcon-sensor
 (`apps/falcon-platform`) and the otel-collector agent
-(`apps/otel-collector`). Both blocks continue the tolerations list their
-`karpenter` block opens, so the `karpenter` marker has to be on too.
+(`apps/otel-collector`), get it from their `karpenter` marker blocks.
 
 ### Opting a workload in
 
@@ -82,12 +77,17 @@ scheduler still places the pod on an existing node of either architecture
 when one has room. To keep a pod on arm64 only, add a
 `kubernetes.io/arch: arm64` nodeSelector as well.
 
-### Before enabling it
+### Before opting the first workload in
 
 - **Every DaemonSet has to tolerate the taint**, or the arm64 nodes come up
   without it. The EKS add-ons, node-exporter and `apps/registry-mirrors`
   already tolerate every `NoSchedule` taint. Check any DaemonSet a cluster
   adds on top of this template.
+- **A pod that tolerates every taint counts as opted in.** A toleration
+  with `operator: Exists` and no key matches this taint too. A DaemonSet
+  written that way runs on the arm64 nodes once they exist, and any other
+  pod written that way makes Karpenter launch one, so their images need
+  arm64 builds as well.
 - **A second pool can cost more than it saves.** Only opted-in pods can fill
   an arm64 node, and every node carries the DaemonSets' requests. If the
   opted-in pods don't fill a node between them, the cluster ends up with

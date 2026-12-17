@@ -19,24 +19,19 @@ falcon-sensor:
   node:
     # The sensor daemonset must also cover nodes tainted CriticalAddonsOnly
     # (the managed node group reserved for scheduling-critical workloads and
-    # databases — see aws-eks-template), or those nodes run without endpoint
-    # security.
+    # databases — see aws-eks-template) and the tainted arm64 nodes
+    # (apps/karpenter-custom-resources/nodepool-arm64.yaml), or those nodes
+    # run without endpoint security. The sensor image is multi-arch.
 # >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
 #     daemonset:
 #       tolerations:
 #         - key: CriticalAddonsOnly
 #           operator: Exists
-# <<< karpenter
-    # ...and the tainted arm64 nodes (apps/karpenter-custom-resources/
-    # nodepool-arm64.yaml). Continues the tolerations list the karpenter
-    # block above opens, so enable it only with that one on. The sensor
-    # image is multi-arch.
-# >>> karpenter-arm64: NOT auto-enabled by deploy.sh — run ./toggle_blocks.sh --enable karpenter-arm64 (apps/karpenter/README.md)
 #         - key: kubernetes.io/arch
 #           operator: Equal
 #           value: arm64
 #           effect: NoSchedule
-# <<< karpenter-arm64
+# <<< karpenter
     image:
       repository: registry.crowdstrike.com/falcon-sensor/release/falcon-sensor
       digest: sha256:26d60f33c9f651b598dccb78d42363a06ae5741f6c16176aa21c88d84b091027 # 8.10.0-19402-1
