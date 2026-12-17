@@ -21,8 +21,7 @@ Karpenter is meant to move things: it consolidates underused nodes and
 replaces drifted ones, which is how AMI and Kubernetes upgrades reach its
 nodes. The default NodePool (`apps/karpenter-custom-resources/nodepool.yaml`)
 sets two things to keep that from hurting, and its comments have the
-reasoning. It leaves `consolidateAfter` at Karpenter's default, so nodes are
-repacked as soon as they qualify:
+reasoning:
 
 - **`karpenter.sh/do-not-disrupt` is for pods that run to completion** —
   Jobs, CronJobs, CI steps (Woodpecker's step pods carry it). Keep it off

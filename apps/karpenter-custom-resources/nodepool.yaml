@@ -110,8 +110,7 @@ spec:
 
   disruption:
     # Consolidate whenever nodes are empty or underutilized (the point of
-    # running Karpenter). consolidateAfter is left unset, so Karpenter's own
-    # default applies (0s: a node is considered as soon as it qualifies).
+    # running Karpenter).
     #
     # Long-running pods are not shielded from these moves; they are made safe
     # to move instead (replicas with a PodDisruptionBudget, or a writer that
