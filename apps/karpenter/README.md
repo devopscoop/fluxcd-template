@@ -20,12 +20,10 @@ queue, `karpenter.sh/discovery` tags) lives in aws-eks-template
 Karpenter is meant to move things: it consolidates underused nodes and
 replaces drifted ones, which is how AMI and Kubernetes upgrades reach its
 nodes. The default NodePool (`apps/karpenter-custom-resources/nodepool.yaml`)
-sets three things to keep that from hurting, and its comments have the
-reasoning:
+sets two things to keep that from hurting, and its comments have the
+reasoning. It leaves `consolidateAfter` at Karpenter's default, so nodes are
+repacked as soon as they qualify:
 
-- **`consolidateAfter: 15m`** — a node is only repacked after 15 minutes
-  without a pod arriving or leaving, so short dips in load don't restart
-  long-running pods. Upgrades are not delayed by it.
 - **`karpenter.sh/do-not-disrupt` is for pods that run to completion** —
   Jobs, CronJobs, CI steps (Woodpecker's step pods carry it). Keep it off
   long-running pods: there it blocks consolidation of the whole node for

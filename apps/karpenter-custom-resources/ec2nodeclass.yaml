@@ -74,7 +74,7 @@ spec:
   # (cluster/cloudwatch-alarms.tf) covers the managed node groups by ASG, but
   # Karpenter launches through EC2 Fleet with no ASG at all, so only
   # per-instance alarms could satisfy it. Those would have to be created and
-  # deleted as nodes churn — consolidateAfter 15m, expireAfter 720h and spot
+  # deleted as nodes churn — consolidation, expireAfter 720h and spot
   # reclaims (nodepool.yaml) — which needs a reconciler holding CloudWatch
   # write credentials, disproportionate to what it buys here: node CPU is
   # already monitored in-cluster, where node-exporter runs on every node and

@@ -110,21 +110,14 @@ spec:
 
   disruption:
     # Consolidate whenever nodes are empty or underutilized (the point of
-    # running Karpenter), once 15 minutes have passed without a pod being
-    # added to or removed from the node. Karpenter's own default is 0s and
-    # its getting-started example uses 1m, which this NodePool shipped with:
-    # at that setting a brief dip in load — a CronJob finishing — is enough
-    # to repack nodes and restart the single-replica pods on them
-    # (VictoriaLogs, Tempo, Grafana). 15m costs a quarter of an hour of an
-    # underused node per scale-down and ignores the dips. It delays
-    # consolidation only: drift replacement (AMI and Kubernetes upgrades)
-    # and expiry don't wait for it.
+    # running Karpenter). consolidateAfter is left unset, so Karpenter's own
+    # default applies (0s: a node is considered as soon as it qualifies).
     #
-    # This, not karpenter.sh/do-not-disrupt, is how long-running pods are
-    # spared needless moves. The annotation is for pods that run to
-    # completion and can't resume — Jobs, CronJobs, CI steps — where it
-    # holds a node only until the work finishes. On a long-running pod it
-    # blocks consolidation of the whole node for good and holds up upgrades
-    # until terminationGracePeriod (above) runs out.
+    # Long-running pods are not shielded from these moves; they are made safe
+    # to move instead (replicas with a PodDisruptionBudget, or a writer that
+    # buffers through the restart). karpenter.sh/do-not-disrupt is for pods
+    # that run to completion and can't resume — Jobs, CronJobs, CI steps —
+    # where it holds a node only until the work finishes. On a long-running
+    # pod it blocks consolidation of the whole node for good and holds up
+    # upgrades until terminationGracePeriod (above) runs out.
     consolidationPolicy: WhenEmptyOrUnderutilized
-    consolidateAfter: 15m
