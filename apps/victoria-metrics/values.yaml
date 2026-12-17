@@ -184,14 +184,16 @@ vmcluster:
       # See the IPv6-only note on vmstorage.
       extraArgs:
         enableTCP6: "true"
-      # Initial guesses (resize with krr after 14d of usage); memory req=limit,
-      # no CPU limit.
+      # Initial guess (resize with krr after 14d of usage); memory req=limit,
+      # no CPU limit. Not lower: at 256Mi both pods were OOMKilled in a loop
+      # on first rollout to a cluster with ~150 scrape targets, where they
+      # then settled at about 200Mi.
       resources:
         requests:
           cpu: 25m
-          memory: 256Mi
+          memory: 512Mi
         limits:
-          memory: 256Mi
+          memory: 512Mi
       podDisruptionBudget:
         maxUnavailable: 1
       topologySpreadConstraints:
