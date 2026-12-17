@@ -62,6 +62,11 @@ server:
 # >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
 #   nodeSelector:
 #     karpenter.sh/capacity-type: on-demand
+#   tolerations:
+#     - key: kubernetes.io/arch
+#       operator: Equal
+#       value: arm64
+#       effect: NoSchedule
 # <<< karpenter
 
   # Scrape VictoriaLogs' own metrics (ingest rate, active merges, query

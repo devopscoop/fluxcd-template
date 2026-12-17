@@ -118,6 +118,11 @@ server:
 # >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
 #   nodeSelector:
 #     karpenter.sh/capacity-type: on-demand
+#   tolerations:
+#     - key: kubernetes.io/arch
+#       operator: Equal
+#       value: arm64
+#       effect: NoSchedule
 # <<< karpenter
 
 agent:
@@ -174,6 +179,11 @@ agent:
 
   # Same reasoning as the server: an agent reclaimed mid-run fails every
   # workflow it was running.
+  #
+  # No arm64 toleration here, unlike the server: the Kubernetes backend gives
+  # every step pod a kubernetes.io/arch nodeSelector matching the agent's own
+  # architecture, so an agent on an arm64 node would send every pipeline to
+  # arm64, whatever its step images support.
 # >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
 #   nodeSelector:
 #     karpenter.sh/capacity-type: on-demand

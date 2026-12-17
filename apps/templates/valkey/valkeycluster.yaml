@@ -112,6 +112,11 @@ spec:
 ## reasoning as apps/templates/rabbitmq.
 #     nodeSelector:
 #       karpenter.sh/capacity-type: on-demand
+#     tolerations:
+#       - key: kubernetes.io/arch
+#         operator: Equal
+#         value: arm64
+#         effect: NoSchedule
 # <<< karpenter
   # No PDB manifest, unlike apps/templates/rabbitmq: the operator creates a
   # maxUnavailable: 1 PodDisruptionBudget itself (podDisruptionBudget.mode

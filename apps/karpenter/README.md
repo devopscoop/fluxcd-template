@@ -44,13 +44,27 @@ with `exec format error` or fail to pull.
 
 `apps/karpenter-custom-resources/nodepool-arm64.yaml` is a second pool for
 arm64 (Graviton) nodes that only takes pods that opt in. Its nodes carry the
-taint `kubernetes.io/arch=arm64:NoSchedule`. The pool is always deployed and
-launches nothing until a pod tolerates that taint, so a cluster with no
-opted-in workloads has no arm64 nodes.
+taint `kubernetes.io/arch=arm64:NoSchedule`, and a pod opts in by tolerating
+it.
 
-The two node agents that need a toleration for the taint, falcon-sensor
-(`apps/falcon-platform`) and the otel-collector agent
-(`apps/otel-collector`), get it from their `karpenter` marker blocks.
+The template's own workloads opt in wherever every image they run is
+multi-arch. Each gets the toleration from a `karpenter` marker block, in its
+`values.yaml` or its manifest, so on EKS most of the template can run on
+arm64 nodes.
+
+These are left on amd64, and the list is the place to look before adding a
+toleration to one of them:
+
+| Workload | Why it has no toleration |
+| --- | --- |
+| `apps/harbor` | The goharbor images are amd64 only. |
+| `apps/radicle` | The seed-node image is amd64 only. |
+| Woodpecker agent (`apps/woodpecker`) | The Kubernetes backend pins every step pod to the agent's own architecture, so an arm64 agent would send every pipeline to arm64, whatever its step images support. The server is opted in. |
+| falcon-kac and the image analyzer (`apps/falcon-platform`) | Their images sit in CrowdStrike's private registry and weren't checked. The sensor DaemonSet is opted in, as every arm64 node needs it. |
+| Flux controllers | Multi-arch, but their Deployments are patched in `flux/flux-system/flux-instance.yaml`, which this doesn't touch. |
+| CNPG databases, Karpenter itself | Pinned to the managed node group, which Karpenter's taints don't reach. |
+| `apps/longhorn`, `apps/rook-ceph*`, `apps/metallb` | Not part of an EKS deploy. Their node components would all need the toleration before a pod with one of their volumes could run on an arm64 node. |
+| Pods an app creates at run time (Woodpecker steps, Helm test pods, the VictoriaMetrics chart's hook Jobs) | Short-lived, and for CI steps the images are the pipeline author's. |
 
 ### Opting a workload in
 
@@ -77,7 +91,7 @@ scheduler still places the pod on an existing node of either architecture
 when one has room. To keep a pod on arm64 only, add a
 `kubernetes.io/arch: arm64` nodeSelector as well.
 
-### Before opting the first workload in
+### Before a cluster relies on the pool
 
 - **Every DaemonSet has to tolerate the taint**, or the arm64 nodes come up
   without it. The EKS add-ons, node-exporter and `apps/registry-mirrors`
