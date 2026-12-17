@@ -81,8 +81,8 @@ module.exports = async ({ github, context, core }) => {
     .write();
 
   // Sticky: update the comment carrying MARKER if there is one, else create it.
-  // Dependabot and fork PRs run with a read-only token; the job summary still
-  // has the diff, so warn rather than fail when posting is refused.
+  // Fork PRs run with a read-only token; the job summary still has the diff,
+  // so warn rather than fail when posting is refused.
   const { owner, repo } = context.repo;
   const issue_number = context.issue.number;
   try {
