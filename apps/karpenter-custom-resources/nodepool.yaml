@@ -12,9 +12,10 @@ spec:
         name: default
 
       requirements:
-        # amd64 to match the existing blue node group's t3a.large instances
-        # (aws-eks-template cluster/main.tf); add arm64 here if the workloads
-        # are multi-arch.
+        # amd64 only, because nothing checks that a pod's images have an
+        # arm64 build before it is scheduled. Don't add arm64 here unless
+        # every image the cluster runs is multi-arch: use the tainted arm64
+        # pool in nodepool-arm64.yaml, which takes only the pods that opt in.
         - key: kubernetes.io/arch
           operator: In
           values: ["amd64"]

@@ -1,0 +1,74 @@
+# A pool of arm64 (Graviton) nodes, next to the amd64 default pool in
+# nodepool.yaml. Its nodes are tainted, so only pods that tolerate the taint
+# land on them. Nearly every workload in this template does:
+# apps/karpenter/README.md → "arm64 nodes".
+#
+# https://karpenter.sh/docs/concepts/nodepools/
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: arm64
+spec:
+  # Above the default pool's implicit 0. A pod that tolerates this pool's
+  # taint still matches the default pool, and Karpenter launches from the
+  # matching pool with the highest weight, so without this nothing says
+  # which of the two an opted-in pod gets. It prefers arm64 whenever this
+  # pool can be used and falls back to the default pool when it can't (its
+  # limits are reached, say). The preference is not a price comparison: at
+  # some sizes and in some regions the arm64 instance is the dearer one.
+  weight: 10
+  template:
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        # The default pool's class: its al2023 AMI alias resolves to the
+        # arm64 build of the same release for these nodes.
+        name: default
+
+      # Keeps every pod off these nodes unless it says it can run on arm64.
+      # Neither Karpenter nor the scheduler reads an image's architectures,
+      # so without the taint an amd64-only image lands here and fails:
+      # "exec format error" in a crash loop for a single-architecture image,
+      # ImagePullBackOff for a multi-arch index with no arm64 entry. The key
+      # and value are the node's own architecture label, the convention GKE
+      # uses for its arm64 nodes, so a toleration written for one works on
+      # the other.
+      taints:
+        - key: kubernetes.io/arch
+          value: arm64
+          effect: NoSchedule
+
+      # The same as the default pool's apart from the architecture; the
+      # reasons are in the comments in nodepool.yaml. Keep the two in step.
+      requirements:
+        - key: kubernetes.io/arch
+          operator: In
+          values: ["arm64"]
+        - key: kubernetes.io/os
+          operator: In
+          values: ["linux"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["spot", "on-demand"]
+        - key: karpenter.k8s.aws/instance-category
+          operator: In
+          values: ["c", "m", "r"]
+        - key: karpenter.k8s.aws/instance-generation
+          operator: Gt
+          values: ["2"]
+        - key: karpenter.k8s.aws/instance-hypervisor
+          operator: In
+          values: ["nitro"]
+        - key: karpenter.k8s.aws/instance-size
+          operator: NotIn
+          values: ["nano", "micro", "small", "medium"]
+
+      expireAfter: 720h
+
+      terminationGracePeriod: 2h
+
+  # A blast-radius cap like the default pool's, and counted separately from
+  # it: the two pools together can provision the sum of their limits.
+  limits:
+    cpu: 1000

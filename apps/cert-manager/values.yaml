@@ -18,6 +18,11 @@ resources:
   limits:
     memory: 100Mi
 webhook:
+  tolerations:
+    - key: kubernetes.io/arch
+      operator: Equal
+      value: arm64
+      effect: NoSchedule
   resources:
     requests:
       cpu: 10m
@@ -25,12 +30,31 @@ webhook:
     limits:
       memory: 100Mi
 cainjector:
+  tolerations:
+    - key: kubernetes.io/arch
+      operator: Equal
+      value: arm64
+      effect: NoSchedule
   resources:
     requests:
       cpu: 10m
       memory: 100Mi
     limits:
       memory: 100Mi
+
+# The images are multi-arch, so the pods may run on tainted arm64 nodes:
+# apps/karpenter/README.md → "arm64 nodes".
+tolerations:
+  - key: kubernetes.io/arch
+    operator: Equal
+    value: arm64
+    effect: NoSchedule
+startupapicheck:
+  tolerations:
+    - key: kubernetes.io/arch
+      operator: Equal
+      value: arm64
+      effect: NoSchedule
 
 # IRSA — only needed when the ClusterIssuer uses the Route53 dns01 solver (see
 # apps/cert-manager-custom-resources/clusterissuer.yaml). Annotate the

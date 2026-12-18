@@ -18,3 +18,11 @@ monitoring:
   # here (see the CRD-ownership note in apps/victoria-metrics/README.md).
   grafanaDashboard:
     create: true
+
+# The image is multi-arch, so the pod may run on tainted arm64 nodes:
+# apps/karpenter/README.md → "arm64 nodes".
+tolerations:
+  - key: kubernetes.io/arch
+    operator: Equal
+    value: arm64
+    effect: NoSchedule

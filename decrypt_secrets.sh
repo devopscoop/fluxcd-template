@@ -13,7 +13,7 @@ while read -r f; do
   # would encrypt it over the real ciphertext on its next run.
   if sops -d "${f}" > "${f}.decrypted"; then
     rm "${f}"
-  else  
+  else
     rm -f "${f}.decrypted"
   fi
 done < <(find "${SCRIPT_DIR}" -not -path "*/templates/*" \

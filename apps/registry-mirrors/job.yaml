@@ -24,6 +24,13 @@ spec:
   activeDeadlineSeconds: 1800
   template:
     spec:
+      # The image is multi-arch, so the pod may run on the tainted arm64 Karpenter
+      # nodes: apps/karpenter/README.md → "arm64 nodes".
+      tolerations:
+        - key: kubernetes.io/arch
+          operator: Equal
+          value: arm64
+          effect: NoSchedule
       restartPolicy: Never
       automountServiceAccountToken: false
       containers:

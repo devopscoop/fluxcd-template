@@ -38,6 +38,11 @@ persistence:
 #   nodeSelector:
 #     karpenter.sh/capacity-type: on-demand
 # <<< karpenter
+tolerations:
+  - key: kubernetes.io/arch
+    operator: Equal
+    value: arm64
+    effect: NoSchedule
 
 metrics:
   enabled: true

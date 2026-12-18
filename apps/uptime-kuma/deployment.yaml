@@ -27,6 +27,13 @@ spec:
       labels:
         app: autokuma
     spec:
+      # The image is multi-arch, so the pod may run on tainted arm64 nodes:
+      # apps/karpenter/README.md → "arm64 nodes".
+      tolerations:
+        - key: kubernetes.io/arch
+          operator: Equal
+          value: arm64
+          effect: NoSchedule
       containers:
         - name: autokuma
           # 2.1.0-rc.2 pre-release, deliberately: the 2.0.0 release cannot log
