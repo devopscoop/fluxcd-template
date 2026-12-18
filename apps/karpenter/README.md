@@ -47,14 +47,15 @@ arm64 (Graviton) nodes that only takes pods that opt in. Its nodes carry the
 taint `kubernetes.io/arch=arm64:NoSchedule`, and a pod opts in by tolerating
 it.
 
-The template's own workloads opt in unless an image they run is known to
-have no arm64 build. Each gets the toleration from a `karpenter` marker
-block, in its `values.yaml` or its manifest, so on EKS nearly all of the
-template can run on arm64 nodes.
+Every workload in the template tolerates that taint unless an image it runs
+is known to have no arm64 build. The toleration is unconditional, not in a
+marker block: it is there on every platform and does nothing on a cluster
+with no node tainted that way.
 
-Two apps are left on amd64:
+Two apps are left without it:
 
-- **`apps/harbor`**: the goharbor images are amd64 only.
+- **`apps/harbor`**: the goharbor images are amd64 only. Its database is
+  opted in.
 - **`apps/radicle`**: the seed-node image is amd64 only.
 
 Three things to know about the rest:
@@ -66,13 +67,12 @@ Three things to know about the rest:
   format error`. Remove the agent's toleration in `apps/woodpecker` to keep
   pipelines on amd64.
 - **falcon-kac and the image analyzer were not checked.** Their images sit
-  in CrowdStrike's private registry. They are opted in anyway; if a pod
-  fails with `exec format error` or can't pull, remove its toleration in
-  `apps/falcon-platform`.
-- **Some pods have nothing to opt in to.** CNPG databases and Karpenter
-  itself are pinned to the managed node group, which has no arm64 taint and
-  whatever architecture aws-eks-template gave it. `apps/metallb` is not part
-  of an EKS deploy.
+  in CrowdStrike's private registry. If a pod fails with `exec format error`
+  or can't pull, remove its toleration in `apps/falcon-platform`.
+- **Pods pinned to the managed node group stay there.** On EKS the CNPG
+  databases and Karpenter itself tolerate the taint but keep their node
+  affinity, so they run on whatever architecture aws-eks-template gave that
+  group.
 
 ### Opting a workload in
 

@@ -57,22 +57,20 @@ spec:
 #           name: image-reflector-controller
 # <<< eks
       # The controller images are multi-arch (the digests pinned below are
-      # multi-arch ones), so the controllers may run on the tainted arm64
-      # Karpenter nodes: apps/karpenter/README.md → "arm64 nodes". The
+      # multi-arch ones), so the controllers may run on tainted arm64 nodes:
+      # apps/karpenter/README.md → "arm64 nodes". The
       # distribution's Deployments have no tolerations of their own, so "add"
       # replaces nothing.
-# >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
-#       - patch: |
-#           - op: add
-#             path: /spec/template/spec/tolerations
-#             value:
-#               - key: kubernetes.io/arch
-#                 operator: Equal
-#                 value: arm64
-#                 effect: NoSchedule
-#         target:
-#           kind: Deployment
-# <<< karpenter
+      - patch: |
+          - op: add
+            path: /spec/template/spec/tolerations
+            value:
+              - key: kubernetes.io/arch
+                operator: Equal
+                value: arm64
+                effect: NoSchedule
+        target:
+          kind: Deployment
       # Pin controller images by digest (belt-and-braces on top of the exact
       # distribution.version pin above). These digests correspond to the
       # distribution.version above — run ./update_flux-instance.sh to refresh both.

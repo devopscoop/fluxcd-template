@@ -388,12 +388,12 @@ priorityClassName: system-node-critical
 # databases — see aws-eks-template) and the tainted arm64 nodes
 # (apps/karpenter-custom-resources/nodepool-arm64.yaml), or their logs stop
 # shipping. The collector image is multi-arch.
+tolerations:
+  - key: kubernetes.io/arch
+    operator: Equal
+    value: arm64
+    effect: NoSchedule
 # >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
-# tolerations:
 #   - key: CriticalAddonsOnly
 #     operator: Exists
-#   - key: kubernetes.io/arch
-#     operator: Equal
-#     value: arm64
-#     effect: NoSchedule
 # <<< karpenter

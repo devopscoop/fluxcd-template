@@ -11,7 +11,21 @@
 # setups. If you add BGPPeers, delete this block to get frr-k8s, the backend
 # that gets new BGP features (native has no BFD and no IPv6 BGP). Then scrape
 # the frr-k8s pods and restore the BGP alert in vm.yaml.
+# The images are multi-arch, so the pods may run on tainted arm64 nodes:
+# apps/karpenter/README.md → "arm64 nodes". The speaker keeps its
+# control-plane tolerations (tolerateMaster) on top of this list.
+controller:
+  tolerations:
+    - key: kubernetes.io/arch
+      operator: Equal
+      value: arm64
+      effect: NoSchedule
 speaker:
+  tolerations:
+    - key: kubernetes.io/arch
+      operator: Equal
+      value: arm64
+      effect: NoSchedule
   frr:
     enabled: false
 frrk8s:

@@ -118,12 +118,12 @@ server:
 # >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
 #   nodeSelector:
 #     karpenter.sh/capacity-type: on-demand
-#   tolerations:
-#     - key: kubernetes.io/arch
-#       operator: Equal
-#       value: arm64
-#       effect: NoSchedule
 # <<< karpenter
+  tolerations:
+    - key: kubernetes.io/arch
+      operator: Equal
+      value: arm64
+      effect: NoSchedule
 
 agent:
   env:
@@ -156,10 +156,10 @@ agent:
     # terminationGracePeriod (apps/karpenter-custom-resources/nodepool.yaml).
 # >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
 #     WOODPECKER_BACKEND_K8S_POD_ANNOTATIONS: '{"karpenter.sh/do-not-disrupt": "true"}'
-##   Lets step pods onto the tainted arm64 nodes when the agent runs on one
-##   (see the agent's toleration below).
-#     WOODPECKER_BACKEND_K8S_POD_TOLERATIONS: '[{"key": "kubernetes.io/arch", "operator": "Equal", "value": "arm64", "effect": "NoSchedule"}]'
 # <<< karpenter
+    # Lets step pods onto tainted arm64 nodes when the agent runs on one (see
+    # the agent's toleration below).
+    WOODPECKER_BACKEND_K8S_POD_TOLERATIONS: '[{"key": "kubernetes.io/arch", "operator": "Equal", "value": "arm64", "effect": "NoSchedule"}]'
 
   # Each agent pod keeps its registration id on a small PVC (the chart's
   # volumeClaimTemplate), so a restart reconnects as the same agent instead
@@ -193,9 +193,9 @@ agent:
 # >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
 #   nodeSelector:
 #     karpenter.sh/capacity-type: on-demand
-#   tolerations:
-#     - key: kubernetes.io/arch
-#       operator: Equal
-#       value: arm64
-#       effect: NoSchedule
 # <<< karpenter
+  tolerations:
+    - key: kubernetes.io/arch
+      operator: Equal
+      value: arm64
+      effect: NoSchedule

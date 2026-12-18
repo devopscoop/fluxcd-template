@@ -36,19 +36,17 @@ patches:
         name: rabbitmq-system
         annotations:
           kustomize.toolkit.fluxcd.io/prune: disabled
-  # The operator image is multi-arch, so the pod may run on the tainted arm64
-  # Karpenter nodes: apps/karpenter/README.md → "arm64 nodes". Upstream's
+  # The operator image is multi-arch, so the pod may run on tainted arm64 nodes:
+  # apps/karpenter/README.md → "arm64 nodes". Upstream's
   # Deployment has no tolerations of its own, so "add" replaces nothing.
-# >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
-#   - target:
-#       kind: Deployment
-#       name: rabbitmq-cluster-operator
-#     patch: |
-#       - op: add
-#         path: /spec/template/spec/tolerations
-#         value:
-#           - key: kubernetes.io/arch
-#             operator: Equal
-#             value: arm64
-#             effect: NoSchedule
-# <<< karpenter
+  - target:
+      kind: Deployment
+      name: rabbitmq-cluster-operator
+    patch: |
+      - op: add
+        path: /spec/template/spec/tolerations
+        value:
+          - key: kubernetes.io/arch
+            operator: Equal
+            value: arm64
+            effect: NoSchedule

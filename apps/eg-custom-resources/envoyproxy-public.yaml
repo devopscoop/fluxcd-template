@@ -48,15 +48,13 @@ spec:
       envoyDeployment:
         replicas: 3
         pod:
-          # The image is multi-arch, so the pod may run on the tainted arm64
-          # Karpenter nodes: apps/karpenter/README.md → "arm64 nodes".
-# >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
-#           tolerations:
-#             - key: kubernetes.io/arch
-#               operator: Equal
-#               value: arm64
-#               effect: NoSchedule
-# <<< karpenter
+          # The image is multi-arch, so the pod may run on tainted arm64 nodes:
+          # apps/karpenter/README.md → "arm64 nodes".
+          tolerations:
+            - key: kubernetes.io/arch
+              operator: Equal
+              value: arm64
+              effect: NoSchedule
           topologySpreadConstraints:
             - maxSkew: 1
               topologyKey: topology.kubernetes.io/zone
