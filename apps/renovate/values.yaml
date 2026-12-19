@@ -79,34 +79,45 @@ renovate:
   # autodiscover covers every repo the GitHub App is installed on, so the
   # app's installation settings choose the repos. repositoryCache and
   # persistRepoData keep each repo's cache and clone on the cache volume, so
-  # later runs fetch less. onboardingConfig gives each new repo a
-  # dashboard-only renovate.json that assigns each PR to the CODEOWNERS of
-  # the files it changes. config:recommended already turns on the dashboard.
-  # lockFileMaintenance offers a weekly refresh of every lock file, by
-  # default before 04:00 UTC on Mondays. minimumReleaseAge holds each update
-  # until the release is 3 days old, as Renovate's security presets do, so a
-  # malicious or pulled release is likely caught first. An update whose
-  # registry gives no release date is held until the option is removed.
-  # Security fixes skip the wait and dashboard approval. Besides GitHub's
+  # later runs fetch less.
+  #
+  # force applies its options to every repo, over the repo's renovate.json
+  # and its packageRules, so no repo can turn them off. minimumReleaseAge
+  # holds each update until the release is 7 days old (Renovate's security
+  # presets use 3), so a malicious or pulled release is likely caught first.
+  # pinDigests pins container images and GitHub Actions to digests, so a
+  # moved tag can't change what runs. Security fixes still skip the wait:
+  # Renovate gives each vulnerability alert vulnerabilityAlerts as its own
+  # force, merged over this one, and vulnerabilityAlerts sets
+  # minimumReleaseAge to null by default. An update whose registry gives no
+  # release date is held; a repo can let one through with a packageRule
+  # setting minimumReleaseAgeBehaviour to "timestamp-optional", which isn't
+  # forced.
+  #
+  # onboardingConfig gives each new repo a dashboard-only renovate.json that
+  # assigns each PR to the CODEOWNERS of the files it changes.
+  # config:recommended already turns on the dashboard. lockFileMaintenance
+  # offers a weekly refresh of every lock file, by default before 04:00 UTC
+  # on Mondays. Security fixes skip dashboard approval. Besides GitHub's
   # alerts, osvVulnerabilityAlerts (experimental) finds them in osv.dev's
-  # database, kept on the cache volume (see env below). pinDigests pins
-  # container images and GitHub Actions to digests, so a moved tag can't
-  # change what runs.
+  # database, kept on the cache volume (see env below).
   config: |
     {
       "platform": "github",
       "autodiscover": true,
       "repositoryCache": "enabled",
       "persistRepoData": true,
+      "force": {
+        "minimumReleaseAge": "7 days",
+        "pinDigests": true
+      },
       "onboardingConfig": {
         "$schema": "https://docs.renovatebot.com/renovate-schema.json",
         "extends": ["config:recommended"],
         "dependencyDashboardApproval": true,
         "assigneesFromCodeOwners": true,
         "lockFileMaintenance": { "enabled": true },
-        "minimumReleaseAge": "7 days",
-        "osvVulnerabilityAlerts": true,
-        "pinDigests": true
+        "osvVulnerabilityAlerts": true
       }
     }
   persistence:
