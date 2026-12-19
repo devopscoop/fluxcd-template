@@ -7,6 +7,7 @@ kind: Kustomization
 namespace: renovate
 resources:
   - namespace.yaml
+  - networkpolicy.yaml
   - ocirepo.yaml
   - github-app.secrets.yaml
   - release.yaml

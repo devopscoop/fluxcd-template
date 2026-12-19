@@ -8,6 +8,8 @@ On every repo, whatever its `renovate.json` says, Renovate holds back an update 
 
 Security fixes skip both the wait and the dashboard: Renovate opens them on its own as soon as it finds them, from GitHub's vulnerability alerts and from [osv.dev](https://osv.dev/)'s database.
 
+Renovate's pods can reach DNS and the internet, but no private address: not the rest of the cluster, the nodes, or the cloud metadata endpoint. See [Network access](#network-access).
+
 This app is optional and not in `deploy.sh`'s app lists.
 
 ## Setup
@@ -53,6 +55,31 @@ Repos onboarded before the wait and digest pinning were forced still list `minim
 Renovate signs in with a GitHub App installation token, which expires after one hour and which Renovate cannot mint from the app's private key. The `github-app-token` init container mints a fresh token for every run and passes it to Renovate through an in-memory volume. The private key is mounted only into the init container. The Renovate container runs package-manager commands from the repos it updates, so it never sees the key.
 
 Because the token expires after an hour, `activeDeadlineSeconds` stops a run after 55 minutes.
+
+## Network access
+
+`networkpolicy.yaml` limits what pods in the `renovate` namespace can reach; the chart has no NetworkPolicy setting of its own. Renovate runs package-manager commands on the repos it updates, and some of those run code from the dependencies themselves, for example building a Python sdist to read its metadata, or running Gradle. That code runs as Renovate, so it can read the installation token. Nothing can prevent that, which is why the private key stays in the init container. The policy keeps that code from reaching anything else:
+
+- **Egress:** DNS through the cluster's CoreDNS, and any port on any internet address, but no private (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, and `fc00::/7`), shared (`100.64.0.0/10`), or link-local (`169.254.0.0/16` and `fe80::/10`) address. That rules out other pods and Services, the nodes, the Kubernetes API, internal load balancers, and the cloud metadata endpoint, which on EKS hands out the node's IAM credentials.
+- **Ingress:** none. Renovate listens on nothing.
+
+A NetworkPolicy does nothing unless the cluster's CNI enforces it. kube-router (k0s's default), Calico, and Cilium do. Flannel (Talos's default) doesn't. EKS's VPC CNI does only when the `vpc-cni` add-on's `enableNetworkPolicy` setting is on. To check, run a pod from the Renovate image in the namespace, from the repo's root:
+
+```shell
+kubectl -n renovate run netpol-check --rm -i --restart=Never \
+  --image="$(yq '.cronjob.initContainers[0].image' apps/renovate/values.yaml)" \
+  --command -- node -e '
+for (const url of ["http://169.254.169.254/", "https://kubernetes.default.svc/", "https://api.github.com/"]) {
+  fetch(url, { signal: AbortSignal.timeout(5000) }).then(
+    (res) => console.log(url, "answered", res.status),
+    (err) => console.log(url, err.name === "TimeoutError" ? "timed out" : (err.cause?.code ?? err.message)),
+  );
+}'
+```
+
+GitHub should answer with a status. The metadata endpoint and the Kubernetes API should time out or print a refusal such as `ECONNREFUSED` or `EHOSTUNREACH`, depending on the CNI. A status or a certificate error (such as `SELF_SIGNED_CERT_IN_CHAIN`) from either means the policy isn't enforced. Bare-metal clusters have no metadata endpoint, so there only the Kubernetes API result tells you anything.
+
+If Renovate needs a registry or Git host on a private address, such as one behind an internal load balancer, add an egress rule for that address to `networkpolicy.yaml`. The same goes for NodeLocal DNSCache, if a cluster adds it: allow its link-local address on port 53.
 
 ## Monitoring
 

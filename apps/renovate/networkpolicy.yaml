@@ -1,0 +1,48 @@
+# https://kubernetes.io/docs/concepts/services-networking/network-policies/
+# The chart has no NetworkPolicy setting. README.md, "Network access",
+# explains what this blocks and why, which CNIs enforce it, and how to check.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: renovate
+spec:
+  # Every pod in the namespace: scheduled runs, runs started by hand, and the
+  # README's check pod.
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  # No ingress rules, so nothing can connect in. Renovate listens on nothing.
+  egress:
+    # DNS, through the cluster's CoreDNS (k8s-app: kube-dns on EKS, k0s, and
+    # Talos alike).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Any port on the internet, but no private, shared, or link-local
+    # address: no other pod, Service, node, or Kubernetes API, no internal
+    # load balancer, and no cloud metadata endpoint (169.254.169.254, or
+    # fd00:ec2::254 on IPv6 EKS), which hands out the node's credentials.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+        - ipBlock:
+            cidr: "::/0"
+            except:
+              - "fc00::/7"
+              - "fe80::/10"
