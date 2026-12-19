@@ -84,7 +84,7 @@ renovate:
   # the files it changes. config:recommended already turns on the dashboard.
   # lockFileMaintenance offers a weekly refresh of every lock file, by
   # default before 04:00 UTC on Mondays. minimumReleaseAge holds each update
-  # until the release is 3 days old, as Renovate's security presets do, so a
+  # until the release is 7 days old (Renovate's security presets use 3), so a
   # malicious or pulled release is likely caught first. An update whose
   # registry gives no release date is held until the option is removed.
   # Security fixes skip the wait and dashboard approval. Besides GitHub's
