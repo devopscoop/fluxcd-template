@@ -5,6 +5,13 @@ metadata:
   name: falcon-platform
 spec:
   interval: 10m
+  # The sensor DaemonSet replaces one pod at a time, so a change to it takes
+  # roughly 40 seconds per node, and Helm waits for the whole rollout. Past
+  # Helm's default 5 minutes (about 8 nodes) the upgrade is marked failed
+  # even though the rollout finishes, and the release then sits Stalled
+  # until someone resets it. 30 minutes covers about 45 nodes; raise it on a
+  # bigger cluster.
+  timeout: 30m
   valuesFrom:
     - kind: ConfigMap
       name: falcon-platform-values
