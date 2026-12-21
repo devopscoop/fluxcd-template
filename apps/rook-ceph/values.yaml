@@ -4,3 +4,18 @@
 # No overrides. The k0s kubelet path (csi.kubeletDirPath until Rook 1.20
 # removed the chart's CSI driver settings) now lives in
 # ceph-csi-drivers-values.yaml.
+
+# The images are multi-arch, so the pods may run on the tainted arm64 Karpenter
+# nodes: apps/karpenter/README.md → "arm64 nodes".
+tolerations:
+  - key: kubernetes.io/arch
+    operator: Equal
+    value: arm64
+    effect: NoSchedule
+ceph-csi-operator:
+  controllerManager:
+    tolerations:
+      - key: kubernetes.io/arch
+        operator: Equal
+        value: arm64
+        effect: NoSchedule

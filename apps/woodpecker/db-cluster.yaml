@@ -51,15 +51,24 @@ spec:
   # renames and blue/green rotations — and the toleration matches the
   # CriticalAddonsOnly taint that reserves those nodes for scheduling-critical
   # workloads (see the managed node group in aws-eks-template).
+  # The arm64 toleration is unconditional: the PostgreSQL image is multi-arch,
+  # so the instances may run on tainted arm64 nodes
+  # (apps/karpenter/README.md → "arm64 nodes").
+  affinity:
 # >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
-#   affinity:
 #     nodeAffinity:
 #       requiredDuringSchedulingIgnoredDuringExecution:
 #         nodeSelectorTerms:
 #           - matchExpressions:
 #               - key: eks.amazonaws.com/nodegroup
 #                 operator: Exists
-#     tolerations:
+# <<< karpenter
+    tolerations:
+      - key: kubernetes.io/arch
+        operator: Equal
+        value: arm64
+        effect: NoSchedule
+# >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
 #       - key: CriticalAddonsOnly
 #         operator: Exists
 # <<< karpenter

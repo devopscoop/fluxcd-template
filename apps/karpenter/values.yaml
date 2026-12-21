@@ -30,3 +30,14 @@ controller:
       memory: 512Mi
     limits:
       memory: 512Mi
+
+# The controller image is multi-arch, so the pod may run on tainted arm64
+# nodes (README.md → "arm64 nodes"). Setting the list replaces the chart's,
+# so its one default, CriticalAddonsOnly, is repeated first.
+tolerations:
+  - key: CriticalAddonsOnly
+    operator: Exists
+  - key: kubernetes.io/arch
+    operator: Equal
+    value: arm64
+    effect: NoSchedule

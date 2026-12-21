@@ -137,6 +137,11 @@ persistence:
 # nodeSelector:
 #   karpenter.sh/capacity-type: on-demand
 # <<< karpenter
+tolerations:
+  - key: kubernetes.io/arch
+    operator: Equal
+    value: arm64
+    effect: NoSchedule
 
 # The chart's serviceMonitor option stays off (its default): it renders a
 # prometheus-operator CRD this stack doesn't install. Tempo's own metrics are

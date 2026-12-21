@@ -184,11 +184,13 @@ topologySpreadConstraints: []
 #   labelSelector:
 #     matchLabels:
 #       app.kubernetes.io/name: descheduler
-tolerations: []
-# - key: 'management'
-#   operator: 'Equal'
-#   value: 'tool'
-#   effect: 'NoSchedule'
+# The image is multi-arch, so the pod may run on tainted arm64 nodes:
+# apps/karpenter/README.md → "arm64 nodes".
+tolerations:
+  - key: kubernetes.io/arch
+    operator: Equal
+    value: arm64
+    effect: NoSchedule
 
 rbac:
   # Specifies whether RBAC resources should be created

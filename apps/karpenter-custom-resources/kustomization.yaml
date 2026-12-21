@@ -9,3 +9,6 @@ kind: Kustomization
 resources:
   - ec2nodeclass.yaml
   - nodepool.yaml
+  # The arm64 (Graviton) pool. Its nodes are tainted, so it launches nothing
+  # until a pod opts in (apps/karpenter/README.md → "arm64 nodes").
+  - nodepool-arm64.yaml

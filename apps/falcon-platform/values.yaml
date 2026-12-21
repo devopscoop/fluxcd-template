@@ -19,11 +19,28 @@ falcon-sensor:
   node:
     # The sensor daemonset must also cover nodes tainted CriticalAddonsOnly
     # (the managed node group reserved for scheduling-critical workloads and
-    # databases — see aws-eks-template), or those nodes run without endpoint
-    # security.
+    # databases — see aws-eks-template) and the tainted arm64 nodes
+    # (apps/karpenter-custom-resources/nodepool-arm64.yaml), or those nodes
+    # run without endpoint security. The sensor image is multi-arch.
+    # Setting the list replaces the chart's, so its three defaults are
+    # repeated first.
+    daemonset:
+      tolerations:
+        - key: node-role.kubernetes.io/master
+          operator: Exists
+          effect: NoSchedule
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+        - key: kubernetes.azure.com/scalesetpriority
+          operator: Equal
+          value: spot
+          effect: NoSchedule
+        - key: kubernetes.io/arch
+          operator: Equal
+          value: arm64
+          effect: NoSchedule
 # >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
-#     daemonset:
-#       tolerations:
 #         - key: CriticalAddonsOnly
 #           operator: Exists
 # <<< karpenter
@@ -31,6 +48,13 @@ falcon-sensor:
       repository: registry.crowdstrike.com/falcon-sensor/release/falcon-sensor
       digest: sha256:26d60f33c9f651b598dccb78d42363a06ae5741f6c16176aa21c88d84b091027 # 8.10.0-19402-1
 falcon-kac:
+  # Not checked for an arm64 build (the registry is private); opted in to
+  # find out. Same for the image analyzer below.
+  tolerations:
+    - key: kubernetes.io/arch
+      operator: Equal
+      value: arm64
+      effect: NoSchedule
   image:
     repository: registry.crowdstrike.com/falcon-kac/release/falcon-kac
     digest: sha256:c72ef408a26a340aff7bc24d02f53e618f9895115ad39873beb8e0ab0905bb8e # 8.10.0-3901
@@ -48,5 +72,10 @@ falcon-image-analyzer:
   # crowdstrikeConfig.agentRuntime (docker|containerd|crio|podman).
   deployment:
     enabled: true
+  tolerations:
+    - key: kubernetes.io/arch
+      operator: Equal
+      value: arm64
+      effect: NoSchedule
   image:
     digest: sha256:2670a66c025fa9ce43e3752edd90e63556df711d816ec0a8b9b2a3cc0dbcf471 # 1.0.26

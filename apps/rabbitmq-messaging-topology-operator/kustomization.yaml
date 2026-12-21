@@ -29,3 +29,17 @@ patches:
       kind: Namespace
       metadata:
         name: rabbitmq-system
+  # The operator image is multi-arch, so the pod may run on tainted arm64 nodes:
+  # apps/karpenter/README.md → "arm64 nodes". Upstream's
+  # Deployment has no tolerations of its own, so "add" replaces nothing.
+  - target:
+      kind: Deployment
+      name: messaging-topology-operator
+    patch: |
+      - op: add
+        path: /spec/template/spec/tolerations
+        value:
+          - key: kubernetes.io/arch
+            operator: Equal
+            value: arm64
+            effect: NoSchedule

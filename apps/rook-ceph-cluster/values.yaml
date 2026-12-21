@@ -41,9 +41,9 @@ cephClusterSpec:
   # copies, and spot reclaims correlate (whole instance pools get reclaimed
   # together), so 3-way replication is not real protection. Volume consumers are
   # unaffected -- RBD/CephFS clients don't need Ceph daemons on their own node.
+  placement:
+    all:
 # >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
-#   placement:
-#     all:
 #       nodeAffinity:
 #         requiredDuringSchedulingIgnoredDuringExecution:
 #           nodeSelectorTerms:
@@ -53,3 +53,10 @@ cephClusterSpec:
 #                   values:
 #                     - on-demand
 # <<< karpenter
+      # Every Ceph image is multi-arch, so the daemons may run on tainted
+      # arm64 nodes: apps/karpenter/README.md → "arm64 nodes".
+      tolerations:
+        - key: kubernetes.io/arch
+          operator: Equal
+          value: arm64
+          effect: NoSchedule

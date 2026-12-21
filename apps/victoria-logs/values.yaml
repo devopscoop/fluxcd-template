@@ -63,6 +63,11 @@ server:
 #   nodeSelector:
 #     karpenter.sh/capacity-type: on-demand
 # <<< karpenter
+  tolerations:
+    - key: kubernetes.io/arch
+      operator: Equal
+      value: arm64
+      effect: NoSchedule
 
   # Scrape VictoriaLogs' own metrics (ingest rate, active merges, query
   # latency, disk usage, ...). VMServiceScrape is a VictoriaMetrics-operator

@@ -119,6 +119,11 @@ server:
 #   nodeSelector:
 #     karpenter.sh/capacity-type: on-demand
 # <<< karpenter
+  tolerations:
+    - key: kubernetes.io/arch
+      operator: Equal
+      value: arm64
+      effect: NoSchedule
 
 agent:
   env:
@@ -152,6 +157,9 @@ agent:
 # >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
 #     WOODPECKER_BACKEND_K8S_POD_ANNOTATIONS: '{"karpenter.sh/do-not-disrupt": "true"}'
 # <<< karpenter
+    # Lets step pods onto tainted arm64 nodes when the agent runs on one (see
+    # the agent's toleration below).
+    WOODPECKER_BACKEND_K8S_POD_TOLERATIONS: '[{"key": "kubernetes.io/arch", "operator": "Equal", "value": "arm64", "effect": "NoSchedule"}]'
 
   # Each agent pod keeps its registration id on a small PVC (the chart's
   # volumeClaimTemplate), so a restart reconnects as the same agent instead
@@ -174,7 +182,20 @@ agent:
 
   # Same reasoning as the server: an agent reclaimed mid-run fails every
   # workflow it was running.
+  #
+  # The arm64 toleration here decides more than where the agent runs: the
+  # Kubernetes backend gives every step pod a kubernetes.io/arch nodeSelector
+  # matching the agent's own architecture, so an agent on an arm64 node sends
+  # all of its pipelines to arm64 nodes. The step pods get the toleration
+  # from WOODPECKER_BACKEND_K8S_POD_TOLERATIONS above, or they would never
+  # schedule there. A step whose image has no arm64 build then fails with
+  # "exec format error"; remove this toleration to keep pipelines on amd64.
 # >>> karpenter: deploy.sh uncomments this block when k8s_platform=eks
 #   nodeSelector:
 #     karpenter.sh/capacity-type: on-demand
 # <<< karpenter
+  tolerations:
+    - key: kubernetes.io/arch
+      operator: Equal
+      value: arm64
+      effect: NoSchedule

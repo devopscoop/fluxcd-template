@@ -36,6 +36,15 @@ victoria-metrics-operator:
       memory: 128Mi
     limits:
       memory: 128Mi
+  # Every image in this stack is multi-arch, so its pods may run on the
+  # tainted arm64 nodes (apps/karpenter/README.md → "arm64
+  # nodes"): this block for the operator, and one like it on each
+  # component below. node-exporter already tolerates every taint.
+  tolerations:
+    - key: kubernetes.io/arch
+      operator: Equal
+      value: arm64
+      effect: NoSchedule
 
 # The metrics store is a VMCluster, not the chart's default vmsingle, so that
 # losing a node (a spot reclaim, a Karpenter consolidation, a drain) loses
@@ -59,6 +68,11 @@ vmcluster:
     # month).
     retentionPeriod: 30d
     vmstorage:
+      tolerations:
+        - key: kubernetes.io/arch
+          operator: Equal
+          value: arm64
+          effect: NoSchedule
       # The cluster is IPv6-only, and every VictoriaMetrics binary listens and
       # dials tcp4-only unless enableTCP6 is set (lib/netutil hardcodes "tcp4"
       # otherwise) -- without it the pod can't accept service traffic or pass
@@ -144,6 +158,11 @@ vmcluster:
       # rule out. Add a nodeSelector for karpenter.sh/capacity-type: on-demand
       # to vmstorage and alertmanager if that is not acceptable.
     vmselect:
+      tolerations:
+        - key: kubernetes.io/arch
+          operator: Equal
+          value: arm64
+          effect: NoSchedule
       # See the notes on vmstorage for both flags. Helm merges this map over
       # the vmalert.proxyURL the chart sets here.
       extraArgs:
@@ -181,6 +200,11 @@ vmcluster:
               app.kubernetes.io/name: vmselect
               app.kubernetes.io/instance: victoria-metrics
     vminsert:
+      tolerations:
+        - key: kubernetes.io/arch
+          operator: Equal
+          value: arm64
+          effect: NoSchedule
       # See the IPv6-only note on vmstorage.
       extraArgs:
         enableTCP6: "true"
@@ -218,6 +242,11 @@ vmcluster:
 
 alertmanager:
   spec:
+    tolerations:
+      - key: kubernetes.io/arch
+        operator: Equal
+        value: arm64
+        effect: NoSchedule
     # Public URL Alertmanager uses when generating links (e.g. the title link
     # in Slack notifications); without it they point at the internal service
     # URL http://vmalertmanager-victoria-metrics.victoria-metrics:9093.
@@ -393,6 +422,11 @@ external:
 
 vmalert:
   spec:
+    tolerations:
+      - key: kubernetes.io/arch
+        operator: Equal
+        value: arm64
+        effect: NoSchedule
     # See the IPv6-only note on vmstorage, for both args.
     extraArgs:
       enableTCP6: "true"
@@ -438,6 +472,11 @@ vmalert:
 
 vmagent:
   spec:
+    tolerations:
+      - key: kubernetes.io/arch
+        operator: Equal
+        value: arm64
+        effect: NoSchedule
     # See the IPv6-only note on vmstorage. enableTCP6 also covers dialing, which
     # vmagent needs to scrape targets that only have IPv6 addresses. The
     # config-reloader flag is per the IPv6-only note on vmstorage.
@@ -536,6 +575,11 @@ defaultDatasources:
       url: http://tempo.tempo.svc.cluster.local:3200
 
 grafana:
+  tolerations:
+    - key: kubernetes.io/arch
+      operator: Equal
+      value: arm64
+      effect: NoSchedule
   # Grafana's dex OAuth client secret (the dex marker blocks below) arrives
   # as the GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET env var from
   # grafana-oidc-client.secrets.yaml — NOT as grafana.ini's client_secret:
@@ -887,6 +931,11 @@ prometheus-node-exporter:
       memory: 64Mi
 
 kube-state-metrics:
+  tolerations:
+    - key: kubernetes.io/arch
+      operator: Equal
+      value: arm64
+      effect: NoSchedule
   resources:
     requests:
       cpu: 10m
@@ -944,3 +993,10 @@ defaultRules:
     # Replaced by the VMRule in apps/victoria-metrics/alertmanager-vm.yaml.
     alertmanager.rules:
       enabled: false
+
+syncJob:
+  tolerations:
+    - key: kubernetes.io/arch
+      operator: Equal
+      value: arm64
+      effect: NoSchedule

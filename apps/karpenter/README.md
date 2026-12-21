@@ -9,7 +9,8 @@ this order via `dependsOn`:
    directory on upgrade). Keep its version in lockstep with the main chart.
 2. `apps/karpenter` — the controller, installed into kube-system with
    `crds: Skip`.
-3. `apps/karpenter-custom-resources` — the default NodePool and EC2NodeClass.
+3. `apps/karpenter-custom-resources` — the default NodePool and EC2NodeClass,
+   plus the tainted arm64 NodePool (see "arm64 nodes" below).
 
 The AWS side (controller IRSA role, `karpenter-node` role, interruption
 queue, `karpenter.sh/discovery` tags) lives in aws-eks-template
@@ -33,6 +34,92 @@ reasoning:
   waits for its pods, annotated or protected by a PodDisruptionBudget, before
   they are deleted regardless. Raise it if a cluster runs Jobs longer than
   that.
+
+## arm64 nodes
+
+The default NodePool launches amd64 nodes only. Nothing checks that a pod's
+images have an arm64 build before it is scheduled, so letting that pool
+launch arm64 nodes would put amd64-only images on them, where they crash
+with `exec format error` or fail to pull.
+
+`apps/karpenter-custom-resources/nodepool-arm64.yaml` is a second pool for
+arm64 (Graviton) nodes that only takes pods that opt in. Its nodes carry the
+taint `kubernetes.io/arch=arm64:NoSchedule`, and a pod opts in by tolerating
+it.
+
+Every workload in the template tolerates that taint unless an image it runs
+is known to have no arm64 build. The toleration is unconditional, not in a
+marker block: it is there on every platform and does nothing on a cluster
+with no node tainted that way.
+
+Two apps are left without it:
+
+- **`apps/harbor`**: the goharbor images are amd64 only. Its database is
+  opted in.
+- **`apps/radicle`**: the seed-node image is amd64 only.
+
+Three things to know about the rest:
+
+- **Woodpecker pipelines follow the agent.** The Kubernetes backend gives
+  every step pod a `kubernetes.io/arch` nodeSelector matching the agent's
+  own architecture. An agent on an arm64 node sends all of its pipelines to
+  arm64 nodes, where a step whose image has no arm64 build fails with `exec
+  format error`. Remove the agent's toleration in `apps/woodpecker` to keep
+  pipelines on amd64.
+- **falcon-kac and the image analyzer were not checked.** Their images sit
+  in CrowdStrike's private registry. If a pod fails with `exec format error`
+  or can't pull, remove its toleration in `apps/falcon-platform`.
+- **Pods pinned to the managed node group stay there.** On EKS the CNPG
+  databases and Karpenter itself tolerate the taint but keep their node
+  affinity, so they run on whatever architecture aws-eks-template gave that
+  group.
+
+### Opting a workload in
+
+Give the pod a toleration for the taint, after checking that every image it
+runs has an arm64 build (init containers, sidecars and image volumes
+included):
+
+```yaml
+tolerations:
+  - key: kubernetes.io/arch
+    operator: Equal
+    value: arm64
+    effect: NoSchedule
+```
+
+```shell
+docker buildx imagetools inspect <image>   # lists linux/arm64 when it has one
+```
+
+A pod with the toleration and nothing else can run on either pool. Karpenter
+launches from the arm64 pool first, because it has the higher `weight`, and
+falls back to the default pool when the arm64 pool can't be used. The
+scheduler still places the pod on an existing node of either architecture
+when one has room. To keep a pod on arm64 only, add a
+`kubernetes.io/arch: arm64` nodeSelector as well.
+
+### Before a cluster relies on the pool
+
+- **Every DaemonSet has to tolerate the taint**, or the arm64 nodes come up
+  without it. The EKS add-ons, node-exporter and `apps/registry-mirrors`
+  already tolerate every `NoSchedule` taint. Check any DaemonSet a cluster
+  adds on top of this template.
+- **A pod that tolerates every taint counts as opted in.** A toleration
+  with `operator: Exists` and no key matches this taint too. A DaemonSet
+  written that way runs on the arm64 nodes once they exist, and any other
+  pod written that way makes Karpenter launch one, so their images need
+  arm64 builds as well.
+- **A second pool can cost more than it saves.** Only opted-in pods can fill
+  an arm64 node, and every node carries the DaemonSets' requests. If the
+  opted-in pods don't fill a node between them, the cluster ends up with
+  more nodes, not cheaper ones.
+- **arm64 is not always the cheaper or steadier choice.** Compare spot
+  prices, placement scores and interruption rates for the region first
+  (`aws ec2 describe-spot-price-history`, `aws ec2
+  get-spot-placement-scores`). The pool's `weight` is a fixed preference,
+  not a price comparison.
+- **The two pools' `limits` add up.** Each pool has its own cap.
 
 ## TODO
 

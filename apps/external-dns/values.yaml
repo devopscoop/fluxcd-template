@@ -74,3 +74,11 @@ sources:
   # alpha-prefixed form, while the flag in extraArgs above is set). Used by
   # apps/radicle/tcproute.yaml.
   - gateway-tcproute
+
+# The image is multi-arch, so the pod may run on tainted arm64 nodes:
+# apps/karpenter/README.md → "arm64 nodes".
+tolerations:
+  - key: kubernetes.io/arch
+    operator: Equal
+    value: arm64
+    effect: NoSchedule
