@@ -89,18 +89,29 @@ renovate:
   # moved tag can't change what runs. Security fixes still skip the wait:
   # Renovate gives each vulnerability alert vulnerabilityAlerts as its own
   # force, merged over this one, and vulnerabilityAlerts sets
-  # minimumReleaseAge to null by default. An update whose registry gives no
-  # release date is held; a repo can let one through with a packageRule
-  # setting minimumReleaseAgeBehaviour to "timestamp-optional", which isn't
-  # forced.
+  # minimumReleaseAge to null by default.
+  #
+  # An update with no release date is held, because minimumReleaseAgeBehaviour
+  # defaults to "timestamp-required". Pins, replacements, lock file
+  # maintenance, bumps, lock file updates and rollbacks never have one.
+  # config:best-practices exempts them by setting minimumReleaseAge to null,
+  # but the forced 7 days wins over that, so without the packageRule below
+  # the pin PRs that config:best-practices raises would never open. The rule
+  # lets them through without a release date instead. It sits here rather
+  # than in each repo so it covers every repo, and a repo can still let
+  # another update through the same way, because minimumReleaseAgeBehaviour
+  # isn't forced.
   #
   # onboardingConfig gives each new repo a dashboard-only renovate.json that
   # assigns each PR to the CODEOWNERS of the files it changes.
-  # config:recommended already turns on the dashboard. lockFileMaintenance
-  # offers a weekly refresh of every lock file, by default before 04:00 UTC
-  # on Mondays. Security fixes skip dashboard approval. Besides GitHub's
-  # alerts, osvVulnerabilityAlerts (experimental) finds them in osv.dev's
-  # database, kept on the cache volume (see env below).
+  # config:best-practices is config:recommended, which turns on the
+  # dashboard, plus: digest pinning for container images and GitHub Actions,
+  # pinned devDependency versions, PRs that migrate a renovate.json off
+  # deprecated options, warnings for abandoned packages, and lock file
+  # maintenance, a weekly refresh of every lock file before 04:00 UTC on
+  # Mondays. Security fixes skip dashboard approval. Besides GitHub's alerts,
+  # osvVulnerabilityAlerts (experimental) finds them in osv.dev's database,
+  # kept on the cache volume (see env below).
   config: |
     {
       "platform": "github",
@@ -111,12 +122,18 @@ renovate:
         "minimumReleaseAge": "7 days",
         "pinDigests": true
       },
+      "packageRules": [
+        {
+          "description": "Raise updates that never have a release date. config:best-practices exempts them from minimumReleaseAge, but force overrides that.",
+          "matchUpdateTypes": ["pin", "replacement", "lockFileMaintenance", "bump", "lockfileUpdate", "rollback"],
+          "minimumReleaseAgeBehaviour": "timestamp-optional"
+        }
+      ],
       "onboardingConfig": {
         "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-        "extends": ["config:recommended"],
+        "extends": ["config:best-practices"],
         "dependencyDashboardApproval": true,
         "assigneesFromCodeOwners": true,
-        "lockFileMaintenance": { "enabled": true },
         "osvVulnerabilityAlerts": true
       }
     }
