@@ -71,6 +71,12 @@ Because the token expires after an hour, `activeDeadlineSeconds` stops a run aft
 - **Egress:** DNS through the cluster's CoreDNS, and any port on any internet address, but no private (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, and `fc00::/7`), shared (`100.64.0.0/10`), or link-local (`169.254.0.0/16` and `fe80::/10`) address. That rules out other pods and Services, the nodes, the Kubernetes API, internal load balancers, and the cloud metadata endpoint, which on EKS hands out the node's IAM credentials.
 - **Ingress:** none. Renovate listens on nothing.
 
+On an IPv6 EKS cluster, the private ranges above don't cover the cluster itself. AWS gives each VPC an IPv6 CIDR from its public address space, and pods, nodes, and the Kubernetes API's network interfaces all get addresses from it, so the policy treats them as internet addresses. Add the VPC's IPv6 CIDR to the `::/0` rule's `except` list in `networkpolicy.yaml`. The metadata endpoint (`fd00:ec2::254`) and Service IPs are unique local addresses, which the policy already blocks. To find the CIDR:
+
+```shell
+aws ec2 describe-vpcs --vpc-ids <vpc-id> --query 'Vpcs[].Ipv6CidrBlockAssociationSet[].Ipv6CidrBlock'
+```
+
 A NetworkPolicy does nothing unless the cluster's CNI enforces it. kube-router (k0s's default), Calico, and Cilium do. Flannel (Talos's default) doesn't. EKS's VPC CNI does only when the `vpc-cni` add-on's `enableNetworkPolicy` setting is on. To check, run a pod from the Renovate image in the namespace, from the repo's root:
 
 ```shell
