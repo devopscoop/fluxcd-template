@@ -75,67 +75,104 @@ cronjob:
     export RENOVATE_TOKEN
 
 renovate:
-  # Global config. Repo-level options belong in each repo's renovate.json.
-  # autodiscover covers every repo the GitHub App is installed on, so the
-  # app's installation settings choose the repos. repositoryCache and
+  # The only Renovate config. requireConfig "ignored" makes Renovate skip
+  # any renovate.json (or other config file) in a repo, and onboarding false
+  # stops it opening "Configure Renovate" PRs, so every repo the GitHub App
+  # is installed on runs on exactly this config. To change what Renovate
+  # does in one repo, add a packageRules entry here with matchRepositories.
+  # autodiscover covers every repo the app is installed on, so the app's
+  # installation settings choose the repos. repositoryCache and
   # persistRepoData keep each repo's cache and clone on the cache volume, so
   # later runs fetch less.
   #
-  # force applies its options to every repo, over the repo's renovate.json
-  # and its packageRules, so no repo can turn them off. minimumReleaseAge
-  # holds each update until the release is 7 days old (Renovate's security
-  # presets use 3), so a malicious or pulled release is likely caught first.
-  # pinDigests pins container images and GitHub Actions to digests, so a
-  # moved tag can't change what runs. Security fixes still skip the wait:
-  # Renovate gives each vulnerability alert vulnerabilityAlerts as its own
-  # force, merged over this one, and vulnerabilityAlerts sets
-  # minimumReleaseAge to null by default.
+  # config:best-practices is config:recommended, which turns on the
+  # dependency dashboard, plus: digest pinning for container images and
+  # GitHub Actions, pinned devDependency versions, warnings for abandoned
+  # packages, and lock file maintenance, a weekly refresh of every lock file
+  # before 04:00 UTC on Mondays. dependencyDashboardApproval holds every
+  # update until someone ticks its box on the dashboard, and
+  # assigneesFromCodeOwners assigns each PR to the CODEOWNERS of the files
+  # it changes. Security fixes skip dashboard approval. Besides GitHub's
+  # alerts, osvVulnerabilityAlerts (experimental) finds them in osv.dev's
+  # database, kept on the cache volume (see env below). gomodTidy runs
+  # `go mod tidy` after a Go module update; it does nothing elsewhere.
+  #
+  # force applies its options over everything else, including the presets'
+  # packageRules. minimumReleaseAge holds each update until the release is
+  # 7 days old (config:best-practices' own npm rule uses 3), so a malicious
+  # or pulled release is likely caught first. pinDigests pins container
+  # images and GitHub Actions to digests, so a moved tag can't change what
+  # runs. Security fixes still skip the wait: Renovate gives each
+  # vulnerability alert vulnerabilityAlerts as its own force, merged over
+  # this one, and vulnerabilityAlerts sets minimumReleaseAge to null by
+  # default.
   #
   # An update with no release date is held, because minimumReleaseAgeBehaviour
   # defaults to "timestamp-required". Pins, replacements, lock file
   # maintenance, bumps, lock file updates and rollbacks never have one.
   # config:best-practices exempts them by setting minimumReleaseAge to null,
-  # but the forced 7 days wins over that, so without the packageRule below
-  # the pin PRs that config:best-practices raises would never open. The rule
-  # lets them through without a release date instead. It sits here rather
-  # than in each repo so it covers every repo, and a repo can still let
-  # another update through the same way, because minimumReleaseAgeBehaviour
-  # isn't forced.
+  # but the forced 7 days wins over that, so the first packageRule lets them
+  # through without a release date instead.
   #
-  # onboardingConfig gives each new repo a dashboard-only renovate.json that
-  # assigns each PR to the CODEOWNERS of the files it changes.
-  # config:best-practices is config:recommended, which turns on the
-  # dashboard, plus: digest pinning for container images and GitHub Actions,
-  # pinned devDependency versions, PRs that migrate a renovate.json off
-  # deprecated options, warnings for abandoned packages, and lock file
-  # maintenance, a weekly refresh of every lock file before 04:00 UTC on
-  # Mondays. Security fixes skip dashboard approval. Besides GitHub's alerts,
-  # osvVulnerabilityAlerts (experimental) finds them in osv.dev's database,
-  # kept on the cache volume (see env below).
+  # The OpenTofu rules assume every Terraform root module here runs under
+  # OpenTofu, as aws-eks-template's do: required_version is looked up
+  # against OpenTofu's releases, a .opentofu-version file (read by tenv and
+  # setup-opentofu) is tracked too, and both bump in one PR. Renovate has no
+  # AWS credentials, so it can't read private ECR registries; the last rule
+  # stops it trying. Images there are bumped by Flux image automation or by
+  # deploy PRs instead.
   config: |
     {
       "platform": "github",
       "autodiscover": true,
       "repositoryCache": "enabled",
       "persistRepoData": true,
+      "requireConfig": "ignored",
+      "onboarding": false,
+      "extends": ["config:best-practices"],
+      "dependencyDashboardApproval": true,
+      "assigneesFromCodeOwners": true,
+      "osvVulnerabilityAlerts": true,
+      "postUpdateOptions": ["gomodTidy"],
       "force": {
         "minimumReleaseAge": "7 days",
         "pinDigests": true
       },
+      "customManagers": [
+        {
+          "customType": "regex",
+          "description": "Track the OpenTofu version that tenv and setup-opentofu install",
+          "managerFilePatterns": ["/(^|/)\\.opentofu-version$/"],
+          "matchStrings": ["^(?<currentValue>\\S+)"],
+          "depNameTemplate": "opentofu/opentofu",
+          "datasourceTemplate": "github-releases",
+          "extractVersionTemplate": "^v(?<version>.+)$"
+        }
+      ],
       "packageRules": [
         {
           "description": "Raise updates that never have a release date. config:best-practices exempts them from minimumReleaseAge, but force overrides that.",
           "matchUpdateTypes": ["pin", "replacement", "lockFileMaintenance", "bump", "lockfileUpdate", "rollback"],
           "minimumReleaseAgeBehaviour": "timestamp-optional"
+        },
+        {
+          "description": "Look up Terraform required_version against OpenTofu releases",
+          "matchManagers": ["terraform"],
+          "matchDepTypes": ["required_version"],
+          "overrideDepName": "opentofu/opentofu",
+          "overridePackageName": "opentofu/opentofu"
+        },
+        {
+          "description": "Bump required_version and .opentofu-version in the same PR",
+          "matchDepNames": ["opentofu/opentofu"],
+          "groupName": "OpenTofu"
+        },
+        {
+          "description": "Renovate has no AWS credentials, so it can't read private ECR registries",
+          "matchPackageNames": ["/^\\d+\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com\\//"],
+          "enabled": false
         }
-      ],
-      "onboardingConfig": {
-        "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-        "extends": ["config:best-practices"],
-        "dependencyDashboardApproval": true,
-        "assigneesFromCodeOwners": true,
-        "osvVulnerabilityAlerts": true
-      }
+      ]
     }
   persistence:
     cache:
