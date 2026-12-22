@@ -117,8 +117,8 @@ renovate:
       force: {
         // Give a malicious or pulled release 7 days to be caught.
         minimumReleaseAge: "7 days",
-        // Pin images and GitHub Actions to digests, so a moved tag can't
-        // change what runs.
+        // Pin digests for every manager, so a moved tag can't change what
+        // runs. Forced to also cover the ones best-practices skips (Helm, etc.).
         pinDigests: true,
       },
 
