@@ -81,44 +81,37 @@ renovate:
   config: |
     {
       platform: "github",
-      // Every repo the GitHub App is installed on; the app's installation
-      // settings choose the repos.
+      // Let the GitHub App's installation settings choose the repos, so there
+      // is no repo list to maintain here.
       autodiscover: true,
-      // Keep each repo's cache and clone on the cache volume, so later runs
+      // Reuse each repo's cache and clone from the cache volume, so later runs
       // fetch less.
       repositoryCache: "enabled",
       persistRepoData: true,
 
-      // Manage every repo from this file alone: ignore repos' renovate.json,
-      // and don't open "Configure Renovate" PRs. Scope a per-repo change with
-      // a packageRules entry's matchRepositories.
+      // Keep all Renovate config in this one file: repo config files are
+      // ignored, so no repo can drift from it.
       requireConfig: "ignored",
+      // Repos need no config file, so there's nothing to onboard.
       onboarding: false,
 
-      // Moved here from onboardingConfig, which no longer applies.
-      // best-practices adds digest pinning, devDependency pins, abandonment
-      // warnings and weekly lock file maintenance to config:recommended.
+      // Renovate's recommended settings, plus digest and devDependency pinning,
+      // abandoned-package warnings and weekly lock file maintenance.
       extends: ["config:best-practices"],
-      // Moved here from onboardingConfig. Renovate lists each update on the
-      // repo's Dependency Dashboard issue and opens its PR only after someone
-      // ticks the update's checkbox; the next hourly run acts on the tick.
-      // This keeps PR volume to what someone chose to review. Security fixes
-      // skip it and open straight away. A packageRules entry with
-      // dependencyDashboardApproval: false lets matching updates open on their own.
+      // Open a PR only after someone ticks the update on the repo's Dependency
+      // Dashboard, so PRs are limited to what someone chose to review.
+      // Security fixes still open straight away.
       dependencyDashboardApproval: true,
-      // Moved here from onboardingConfig. Assign each PR to the CODEOWNERS of
-      // the files it changes.
+      // Route each PR to the people who own the files it changes.
       assigneesFromCodeOwners: true,
-      // Moved here from onboardingConfig. Also find security fixes in
-      // osv.dev's database (kept on the cache volume, see env below).
+      // Catch security fixes GitHub's alerts miss, from osv.dev's database.
       osvVulnerabilityAlerts: true,
-      // Was set in repos with Go modules. Keeps go.sum tidy after a module
-      // update; does nothing for other managers.
+      // Keep go.mod and go.sum consistent after a Go module update.
       postUpdateOptions: ["gomodTidy"],
 
       customManagers: [
-        // Was in each OpenTofu repo. Track .opentofu-version, which tenv and
-        // setup-opentofu read, as an OpenTofu release.
+        // tenv and setup-opentofu install the version in .opentofu-version,
+        // which Renovate doesn't track on its own.
         {
           customType: "regex",
           description: "Track the OpenTofu version that tenv and setup-opentofu install",
@@ -131,8 +124,8 @@ renovate:
       ],
 
       packageRules: [
-        // Was in each OpenTofu repo. This stack runs OpenTofu, so look up
-        // required_version against OpenTofu's releases, not Terraform's.
+        // This stack runs OpenTofu, so required_version must follow OpenTofu's
+        // releases, not Terraform's.
         {
           description: "Look up Terraform required_version against OpenTofu releases",
           matchManagers: ["terraform"],
@@ -140,15 +133,15 @@ renovate:
           overrideDepName: "opentofu/opentofu",
           overridePackageName: "opentofu/opentofu",
         },
-        // Was in each OpenTofu repo. Keep required_version and
-        // .opentofu-version in step.
+        // required_version and .opentofu-version must match, so bump them in
+        // one PR.
         {
           description: "Bump required_version and .opentofu-version in the same PR",
           matchDepNames: ["opentofu/opentofu"],
           groupName: "OpenTofu",
         },
-        // Was in each EKS repo. Renovate has no AWS credentials, so lookups
-        // in private ECR fail; image automation or deploy PRs bump those.
+        // Renovate has no AWS credentials, so private ECR lookups only fail.
+        // Image automation or deploy PRs bump those images.
         {
           description: "Renovate has no AWS credentials, so it can't read private ECR registries",
           matchPackageNames: ["/^\\d+\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com\\//"],
