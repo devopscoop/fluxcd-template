@@ -102,8 +102,9 @@ renovate:
       // Repos need no config file, so there's nothing to onboard.
       onboarding: false,
 
-      // config:recommended plus digest and devDependency pinning, a 3-day npm
-      // release age, abandoned-package warnings and weekly lock file maintenance.
+      // Use the Renovate maintainers' best practices, which add digest and
+      // devDependency pinning, a 3-day npm release age, abandoned-package
+      // warnings and weekly lock file maintenance.
       extends: ["config:best-practices"],
 
       // Open a PR only after someone ticks the update on the repo's Dependency
