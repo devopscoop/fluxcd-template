@@ -99,8 +99,12 @@ renovate:
       // best-practices adds digest pinning, devDependency pins, abandonment
       // warnings and weekly lock file maintenance to config:recommended.
       extends: ["config:best-practices"],
-      // Moved here from onboardingConfig. Hold every update for a tick on the
-      // repo's Dependency Dashboard; security fixes skip this.
+      // Moved here from onboardingConfig. Renovate lists each update on the
+      // repo's Dependency Dashboard issue and opens its PR only after someone
+      // ticks the update's checkbox; the next hourly run acts on the tick.
+      // This keeps PR volume to what someone chose to review. Security fixes
+      // skip it and open straight away. A packageRules entry with
+      // dependencyDashboardApproval: false lets matching updates open on their own.
       dependencyDashboardApproval: true,
       // Moved here from onboardingConfig. Assign each PR to the CODEOWNERS of
       // the files it changes.
