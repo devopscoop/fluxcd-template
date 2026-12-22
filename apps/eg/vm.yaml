@@ -105,7 +105,8 @@ spec:
 # are our own — no public ruleset ships a latency alert
 # (samber/awesome-prometheus-alerts includes downstream 5xx/timeout shapes;
 # ours follow the mixin's ratio+guard form), and the rate-limit rule watches
-# this template's own per-client limit.
+# this template's own per-client limit. The rejected-config rule is also
+# our own; the mixin has no xDS-rejection alert.
 apiVersion: operator.victoriametrics.com/v1beta1
 kind: VMRule
 metadata:
@@ -371,6 +372,34 @@ spec:
           expr: |-
             min by (gateway, pod) (envoy_server_days_until_first_cert_expiring) < 14
           for: 1h
+          labels:
+            severity: warning
+        # Our own rule. When a proxy rejects an xDS update it doesn't crash
+        # or return errors. It keeps serving its previous config, so it
+        # silently drifts from its sibling replicas. The controller-side
+        # EnvoyGatewayXdsUpdateFailures doesn't see this: the snapshot was
+        # built and sent fine, and only that one proxy refused it. The case
+        # that motivated this rule was a single replica failing to create
+        # the coraza wasm plugin on every listener push for about two weeks,
+        # so it kept enforcing outdated WAF rules. Deleting the pod clears
+        # it. Covers every xDS type (lds, cds, rds, eds, sds) through the
+        # __name__ regex.
+        # The counter only moves when the controller pushes, so the alert
+        # fires for an hour after each rejected push and then resolves,
+        # even though the pod stays stale until it's replaced.
+        - alert: EnvoyProxyConfigRejected
+          annotations:
+            summary: An Envoy proxy rejected a config update and is serving stale config.
+            description: >-
+              Envoy pod {{ $labels.pod }} (gateway {{ $labels.gateway }})
+              rejected {{ printf "%.0f" $value }} xDS update(s) in the last
+              1h. It keeps serving its previous listeners, routes and WAF
+              rules until it's replaced, while its siblings take the new
+              config. Find the reason in the pod's logs ("config rejected",
+              and "failed to load" for a wasm plugin such as coraza), then
+              delete the pod so its Deployment replaces it.
+          expr: |-
+            sum by (gateway, pod) (increase({__name__=~"envoy_.*_update_rejected"}[1h])) > 0
           labels:
             severity: warning
     - name: envoy-gateway
