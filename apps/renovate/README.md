@@ -11,7 +11,7 @@ Every repo runs in dashboard-only mode. Renovate opens a PR for an update only a
 
 It also warns on the dashboard about packages that look abandoned.
 
-Renovate holds back an update until its release is 7 days old. That is set under `force`, which wins over the presets' own rules. `config:best-practices` also offers to pin container images and GitHub Actions to digests, so a moved tag can't change what runs. An update whose registry gives no release date stays held. Pins, replacements, lock file maintenance, bumps, lock file updates and rollbacks never have one, so a `packageRules` entry lets those through without one. To let another update through, add a `packageRules` entry for that package with `"minimumReleaseAgeBehaviour": "timestamp-optional"`.
+Renovate holds back an update until its release is 7 days old, and offers to pin container images and GitHub Actions to digests, so a moved tag can't change what runs. Both are set under `force`, which wins over the presets' own rules. An update whose registry gives no release date stays held. Pins, replacements, lock file maintenance, bumps, lock file updates and rollbacks never have one, so a `packageRules` entry lets those through without one. To let another update through, add a `packageRules` entry for that package with `"minimumReleaseAgeBehaviour": "timestamp-optional"`.
 
 Terraform `required_version` and `.opentofu-version` files are looked up against [OpenTofu](https://opentofu.org/)'s releases and bumped together, since this stack runs OpenTofu. Images in private ECR registries are skipped: Renovate has no AWS credentials to read them.
 

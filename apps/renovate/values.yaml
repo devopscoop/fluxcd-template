@@ -112,10 +112,14 @@ renovate:
       // update; does nothing for other managers.
       postUpdateOptions: ["gomodTidy"],
 
-      // Give a malicious or pulled release 7 days to be caught. Forced so it
-      // wins over best-practices' 3-day npm rule; security fixes still skip it.
+      // Wins over the presets' packageRules too, so best-practices' 3-day npm
+      // rule can't shorten it. Security fixes still skip the wait.
       force: {
+        // Give a malicious or pulled release 7 days to be caught.
         minimumReleaseAge: "7 days",
+        // Pin images and GitHub Actions to digests, so a moved tag can't
+        // change what runs.
+        pinDigests: true,
       },
 
       customManagers: [
