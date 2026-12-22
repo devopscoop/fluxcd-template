@@ -162,6 +162,21 @@ renovate:
           matchPackageNames: ["/^\\d+\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com\\//"],
           enabled: false,
         },
+
+        // Stable minor and patch updates merge with no one ticking or approving
+        // them, in one grouped PR per repo so CI runs once per batch. 0.x
+        // versions are left out: semver lets any 0.x bump break things. The
+        // 3-day wait gives a malicious or pulled release time to be caught.
+        {
+          description: "Automerge stable minor and patch updates, grouped, after 3 days",
+          matchUpdateTypes: ["minor", "patch"],
+          matchCurrentVersion: "!/^[~^<>=v\\s]*0\\./",
+          minimumReleaseAge: "3 days",
+          dependencyDashboardApproval: false,
+          automerge: true,
+          groupName: "all non-major dependencies",
+          groupSlug: "all-minor-patch",
+        },
       ],
     }
   persistence:

@@ -4,7 +4,11 @@
 
 All of Renovate's config lives in the global config in `values.yaml`. Renovate ignores any `renovate.json` (or other config file) in a repo and never opens a "Configure Renovate" onboarding PR, so every repo the GitHub App is installed on runs on the same config. To change what Renovate does in one repo, add a `packageRules` entry with `matchRepositories` to the global config.
 
-Every repo runs in dashboard-only mode. Renovate opens a PR for an update only after someone ticks its box on the dashboard, and assigns it to the code owners of the files it changes, from the repo's `CODEOWNERS` file. The config extends Renovate's [`config:best-practices`](https://docs.renovatebot.com/presets-config/#configbest-practices) preset, so beyond the usual version updates the dashboard also offers:
+Stable minor and patch updates merge on their own. Once a release is 3 days old, Renovate puts every such update in a repo into one "all non-major dependencies" PR and merges it when its checks pass. Nobody ticks or approves anything. Versions below 1.0 (`0.x` and `v0.x`) are left out, because semver lets any 0.x bump break things.
+
+Everything else waits on the repo's Dependency Dashboard: major updates, 0.x updates, and updates whose registry gives no release date. Renovate opens a PR for one only after someone ticks its box, and assigns it to the code owners of the files it changes, from the repo's `CODEOWNERS` file.
+
+An automerge PR has no assignees until its checks fail. Renovate then assigns the code owners, so a stuck group PR shows up in their GitHub notifications. The dashboard also lists every open Renovate PR. One that has been open more than a day or two is stuck: failing checks, a conflict, or branch protection. The config extends Renovate's [`config:best-practices`](https://docs.renovatebot.com/presets-config/#configbest-practices) preset, so beyond the usual version updates the dashboard also offers:
 
 - PRs that pin devDependencies to exact versions, for example `^1.2.3` to `1.2.3`.
 - One PR every Monday before 04:00 UTC that refreshes every lock file in the repo.
