@@ -41,6 +41,12 @@ spec:
               - 169.254.0.0/16
               - 172.16.0.0/12
               - 192.168.0.0/16
+        # On an IPv6 EKS cluster this list alone doesn't keep Renovate off
+        # the cluster. Pods, nodes, and the Kubernetes API's network
+        # interfaces get addresses from the VPC's IPv6 CIDR, which AWS
+        # assigns from its public (global unicast) space, so ::/0 matches
+        # them. Add the VPC's IPv6 CIDR as one more entry; README.md,
+        # "Network access", shows how to find it.
         - ipBlock:
             cidr: "::/0"
             except:
