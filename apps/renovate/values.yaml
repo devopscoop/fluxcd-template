@@ -112,16 +112,6 @@ renovate:
       // update; does nothing for other managers.
       postUpdateOptions: ["gomodTidy"],
 
-      // Wins over the presets' packageRules too, so best-practices' 3-day npm
-      // rule can't shorten it. Security fixes still skip the wait.
-      force: {
-        // Give a malicious or pulled release 7 days to be caught.
-        minimumReleaseAge: "7 days",
-        // Pin digests for every manager, so a moved tag can't change what
-        // runs. Forced to also cover the ones best-practices skips (Helm, etc.).
-        pinDigests: true,
-      },
-
       customManagers: [
         // Was in each OpenTofu repo. Track .opentofu-version, which tenv and
         // setup-opentofu read, as an OpenTofu release.
@@ -137,13 +127,6 @@ renovate:
       ],
 
       packageRules: [
-        // These update types never have a release date, so the forced 7 days
-        // would hold them forever; best-practices' own exemption loses to force.
-        {
-          description: "Raise updates that never have a release date. config:best-practices exempts them from minimumReleaseAge, but force overrides that.",
-          matchUpdateTypes: ["pin", "replacement", "lockFileMaintenance", "bump", "lockfileUpdate", "rollback"],
-          minimumReleaseAgeBehaviour: "timestamp-optional",
-        },
         // Was in each OpenTofu repo. This stack runs OpenTofu, so look up
         // required_version against OpenTofu's releases, not Terraform's.
         {
