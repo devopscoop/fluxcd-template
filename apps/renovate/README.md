@@ -2,15 +2,22 @@
 
 [Renovate](https://docs.renovatebot.com/) keeps dependencies current. It finds the dependency files in a repo, looks up newer versions in their registries, and lists every available update on a Dependency Dashboard issue in that repo. This app runs it from the [official chart](https://github.com/renovatebot/helm-charts) as a CronJob. Every hour on weekdays, at 33 minutes past in UTC, a Job starts one pod, which works through each repo and exits. Nothing runs between runs.
 
-New repos default to dashboard-only mode. Renovate opens a PR for an update only after someone ticks its box on the dashboard, and assigns it to the code owners of the files it changes, from the repo's `CODEOWNERS` file. Their `renovate.json` extends Renovate's [`config:best-practices`](https://docs.renovatebot.com/presets-config/#configbest-practices) preset, so beyond the usual version updates the dashboard also offers:
+All of Renovate's config lives in the global config in `values.yaml`. Renovate ignores any `renovate.json` (or other config file) in a repo and never opens a "Configure Renovate" onboarding PR, so every repo the GitHub App is installed on runs on the same config. To change what Renovate does in one repo, add a `packageRules` entry with `matchRepositories` to the global config.
+
+Stable minor and patch updates merge on their own. Once a release is 3 days old, Renovate puts every such update in a repo into one "all non-major dependencies" PR and merges it when its checks pass. Nobody ticks or approves anything. Versions below 1.0 (`0.x` and `v0.x`) are left out, because semver lets any 0.x bump break things.
+
+Everything else waits on the repo's Dependency Dashboard: major updates, 0.x updates, and updates whose registry gives no release date. Renovate opens a PR for one only after someone ticks its box, and assigns it to the code owners of the files it changes, from the repo's `CODEOWNERS` file.
+
+An automerge PR has no assignees until its checks fail. Renovate then assigns the code owners, so a stuck group PR shows up in their GitHub notifications. The dashboard also lists every open Renovate PR. One that has been open more than a day or two is stuck: failing checks, a conflict, or branch protection. The config extends Renovate's [`config:best-practices`](https://docs.renovatebot.com/presets-config/#configbest-practices) preset, so beyond the usual version updates the dashboard also offers:
 
 - PRs that pin devDependencies to exact versions, for example `^1.2.3` to `1.2.3`.
-- PRs that migrate the repo's `renovate.json` off deprecated options.
 - One PR every Monday before 04:00 UTC that refreshes every lock file in the repo.
 
 It also warns on the dashboard about packages that look abandoned.
 
-On every repo, whatever its `renovate.json` says, Renovate holds back an update until its release is 7 days old, and offers to pin container images and GitHub Actions to digests, so a moved tag can't change what runs. Both are set under `force` in the global config in `values.yaml`, which overrides each repo's own config. An update whose registry gives no release date stays held. Pins, replacements, lock file maintenance, bumps, lock file updates and rollbacks never have one, so a `packageRules` entry in the global config lets those through without one. To let another update through, add a `packageRules` entry for that package to the repo's `renovate.json` with `"minimumReleaseAgeBehaviour": "timestamp-optional"`.
+Release age and digest pinning are left to `config:best-practices`. It holds back an npm update until its release is 3 days old, so a malicious or pulled release is likely caught first, and offers to pin container images and GitHub Actions to digests, so a moved tag can't change what runs.
+
+Terraform `required_version` and `.opentofu-version` files are looked up against [OpenTofu](https://opentofu.org/)'s releases and bumped together, since this stack runs OpenTofu. Images in private ECR registries are skipped: Renovate has no AWS credentials to read them.
 
 Security fixes skip both the wait and the dashboard: Renovate opens them on its own as soon as it finds them, from GitHub's vulnerability alerts and from [osv.dev](https://osv.dev/)'s database.
 
@@ -52,11 +59,9 @@ To start a run without waiting for the schedule, for example right after ticking
 kubectl -n renovate create job --from=cronjob/renovate "renovate-manual-$(date +%s)"
 ```
 
-The first run opens a "Configure Renovate" PR in each repo. Merging it adds the repo's `renovate.json` and creates the dashboard issue. To let Renovate open PRs on its own in a repo, remove `dependencyDashboardApproval` from that repo's `renovate.json`.
+The first run creates the dashboard issue in each repo. To let Renovate open PRs on its own in a repo, add a `packageRules` entry with `"matchRepositories": ["<owner>/<repo>"]` and `"dependencyDashboardApproval": false` to the global config.
 
-Repos onboarded before the wait and digest pinning were forced still list `minimumReleaseAge` and `pinDigests` in their `renovate.json`. The forced values win, so those lines change nothing and can be deleted.
-
-Repos onboarded before the switch to `config:best-practices` still extend `config:recommended`. To move one over, change `extends` in its `renovate.json` to `["config:best-practices"]` and delete `lockFileMaintenance`, which the preset turns on. Expect a batch of devDependency pin PRs on its dashboard afterwards.
+A `renovate.json` left over from before the config moved here does nothing, and can be deleted. So can an open "Configure Renovate" PR.
 
 ## Authentication
 
