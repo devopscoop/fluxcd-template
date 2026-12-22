@@ -59,6 +59,19 @@ spec:
   probes:
     startup:
       type: streaming
+  # Once every replica is updated, the operator promotes one of them instead
+  # of restarting the primary in place. CNPG's default, restart, shuts the
+  # primary down with no other instance taking writes, so the -rw Service
+  # serves nothing until it is back, several minutes on a large, busy
+  # database. A switchover is a few seconds. This applies to every change that recreates the pods, not just
+  # a new PostgreSQL image: extension images, resources, affinity and
+  # tolerations all do. The price: the operator rejects one change that sets
+  # a new imageName and new postgresql.parameters together, so land those
+  # in separate commits. Unsupervised (also the default, named here
+  # because it decides whether the switchover needs a human) lets the
+  # operator promote without waiting for `kubectl cnpg promote`.
+  primaryUpdateMethod: switchover
+  primaryUpdateStrategy: unsupervised
   # A database must not ride Karpenter capacity: consolidation and drift
   # drains force a switchover whenever the bin-packer rearranges nodes (the
   # operator switches the primary over as soon as its node is cordoned, so
