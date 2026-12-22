@@ -80,38 +80,49 @@ renovate:
   configIsJson5: true
   config: |
     {
+      // Our repos are on GitHub.
       platform: "github",
+
       // Let the GitHub App's installation settings choose the repos, so there
       // is no repo list to maintain here.
       autodiscover: true,
-      // Reuse each repo's cache and clone from the cache volume, so later runs
-      // fetch less.
+
+      // Reuse each repo's cached lookups between runs, so later runs make
+      // fewer registry calls.
       repositoryCache: "enabled",
+
+      // Keep each repo's clone on the cache volume, so later runs fetch only
+      // what changed.
       persistRepoData: true,
 
       // Keep all Renovate config in this one file: repo config files are
       // ignored, so no repo can drift from it.
       requireConfig: "ignored",
+
       // Repos need no config file, so there's nothing to onboard.
       onboarding: false,
 
       // Renovate's recommended settings, plus digest and devDependency pinning,
       // abandoned-package warnings and weekly lock file maintenance.
       extends: ["config:best-practices"],
+
       // Open a PR only after someone ticks the update on the repo's Dependency
       // Dashboard, so PRs are limited to what someone chose to review.
       // Security fixes still open straight away.
       dependencyDashboardApproval: true,
+
       // Route each PR to the people who own the files it changes.
       assigneesFromCodeOwners: true,
+
       // Catch security fixes GitHub's alerts miss, from osv.dev's database.
       osvVulnerabilityAlerts: true,
+
       // Keep go.mod and go.sum consistent after a Go module update.
       postUpdateOptions: ["gomodTidy"],
 
+      // Track versions that no built-in manager reads.
       customManagers: [
-        // tenv and setup-opentofu install the version in .opentofu-version,
-        // which Renovate doesn't track on its own.
+        // tenv and setup-opentofu install the version in .opentofu-version.
         {
           customType: "regex",
           description: "Track the OpenTofu version that tenv and setup-opentofu install",
@@ -123,6 +134,7 @@ renovate:
         },
       ],
 
+      // Exceptions to the defaults above, each for the updates it matches.
       packageRules: [
         // This stack runs OpenTofu, so required_version must follow OpenTofu's
         // releases, not Terraform's.
@@ -133,6 +145,7 @@ renovate:
           overrideDepName: "opentofu/opentofu",
           overridePackageName: "opentofu/opentofu",
         },
+
         // required_version and .opentofu-version must match, so bump them in
         // one PR.
         {
@@ -140,6 +153,7 @@ renovate:
           matchDepNames: ["opentofu/opentofu"],
           groupName: "OpenTofu",
         },
+
         // Renovate has no AWS credentials, so private ECR lookups only fail.
         // Image automation or deploy PRs bump those images.
         {
