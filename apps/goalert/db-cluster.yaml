@@ -40,7 +40,6 @@ spec:
   # which leaves no primary for minutes. Rationale and the one restriction
   # it brings: apps/templates/cnpg-database/db-cluster.yaml.
   primaryUpdateMethod: switchover
-  primaryUpdateStrategy: unsupervised
   # A database must not ride Karpenter capacity: consolidation and drift
   # drains force a switchover whenever the bin-packer rearranges nodes (the
   # operator switches the primary over as soon as its node is cordoned, so

@@ -63,15 +63,14 @@ spec:
   # of restarting the primary in place. CNPG's default, restart, shuts the
   # primary down with no other instance taking writes, so the -rw Service
   # serves nothing until it is back, several minutes on a large, busy
-  # database. A switchover is a few seconds. This applies to every change that recreates the pods, not just
-  # a new PostgreSQL image: extension images, resources, affinity and
-  # tolerations all do. The price: the operator rejects one change that sets
-  # a new imageName and new postgresql.parameters together, so land those
-  # in separate commits. Unsupervised (also the default, named here
-  # because it decides whether the switchover needs a human) lets the
-  # operator promote without waiting for `kubectl cnpg promote`.
+  # database. A switchover is a few seconds. This applies to every change
+  # that recreates the pods, not just a new PostgreSQL image: extension
+  # images, resources, affinity and tolerations all do. The price: the
+  # operator rejects one change that sets a new imageName and new
+  # postgresql.parameters together, so land those in separate commits.
+  # primaryUpdateStrategy stays at its default, unsupervised, so the
+  # operator promotes without waiting for `kubectl cnpg promote`.
   primaryUpdateMethod: switchover
-  primaryUpdateStrategy: unsupervised
   # A database must not ride Karpenter capacity: consolidation and drift
   # drains force a switchover whenever the bin-packer rearranges nodes (the
   # operator switches the primary over as soon as its node is cordoned, so
@@ -178,7 +177,7 @@ spec:
     #
     # `any`, not `first`: whichever replica answers first satisfies the
     # quorum, so one slow or lagging replica doesn't slow the primary.
-    # dataDurability `required` (CNPG's default, spelled out) keeps the
+    # dataDurability is left at CNPG's default, `required`, which keeps the
     # guarantee strict: with both replicas down, writes pause — they hang,
     # they don't error — until one is back, rather than silently degrading to
     # async as `preferred` would. Three instances is what makes that
@@ -201,7 +200,6 @@ spec:
     synchronous:
       method: any
       number: 1
-      dataDurability: required
       failoverQuorum: true
     parameters:
       # Compress full-page images before they are written to WAL. The first
@@ -359,13 +357,10 @@ spec:
 #       # row-level security additionally need bypassrls on the login roles
 #       # to be readable, a per-app data-access decision.
 #       - name: developers
-#         ensure: present
-#         login: false
 #         inRoles:
 #           - pg_read_all_data
 #       # One login role per human, named after the email local part.
 #       - name: alice
-#         ensure: present
 #         login: true
 #         inRoles:
 #           - developers
@@ -375,14 +370,11 @@ spec:
 #       # managed.roles list the pg-oauth block above opens, so enable that
 #       # one too. The group carries the same grants as developers.
 #       - name: developers_cert
-#         ensure: present
-#         login: false
 #         inRoles:
 #           - pg_read_all_data
 #       # One certificate-only login role per human, <name>_cert, matching
 #       # the CN of their Certificate in db-developer-client-cert.yaml.
 #       - name: alice_cert
-#         ensure: present
 #         login: true
 #         inRoles:
 #           - developers_cert

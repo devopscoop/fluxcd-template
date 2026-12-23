@@ -6,7 +6,7 @@ This runbook uses **goalert** / **goalert-db** throughout; for another database 
 
 ## Minor upgrades are routine
 
-Changing the patch level within a major — `17.11-system-trixie` to `17.12-system-trixie` — is a rolling update. The operator restarts the replicas one at a time, then switches the primary over to an already-upgraded instance. That takes `primaryUpdateMethod: switchover`, which every Cluster in this repo sets: CNPG's default, `restart`, restarts the primary in place instead and leaves the database without a primary for minutes. With `primaryUpdateStrategy: unsupervised` (also set) nobody has to promote anything, clients see a seconds-long blip through the `-rw` Service, and the data directory is untouched. Merge it like any other change; no window, no runbook.
+Changing the patch level within a major — `17.11-system-trixie` to `17.12-system-trixie` — is a rolling update. The operator restarts the replicas one at a time, then switches the primary over to an already-upgraded instance. That takes `primaryUpdateMethod: switchover`, which every Cluster in this repo sets: CNPG's default, `restart`, restarts the primary in place instead and leaves the database without a primary for minutes. With `primaryUpdateStrategy` at its default, `unsupervised`, nobody has to promote anything, clients see a seconds-long blip through the `-rw` Service, and the data directory is untouched. Merge it like any other change; no window, no runbook.
 
 The rest of this file is about **major** upgrades — 17 to 18 — which are a different operation entirely.
 
