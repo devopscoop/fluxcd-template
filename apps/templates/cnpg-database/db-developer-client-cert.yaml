@@ -25,17 +25,8 @@ spec:
   secretName: app-template-db-developer-alice-cert # pragma: allowlist secret — the Secret's name, not a value
   usages:
     - client auth
-  # 90 days, renewed a month early. The key sits on a laptop, so a copy
-  # ages out within three months; the developer fetches the renewed files
-  # from the Secret.
-  duration: 2160h
-  renewBefore: 720h
-  privateKey:
-    rotationPolicy: Always
   issuerRef:
     name: app-template-db-client-ca
-    kind: Issuer
-    group: cert-manager.io
 ---
 # Each developer can read their own Secret and nobody else's. Read-only SSO
 # access (the cluster-viewers group) can't read Secrets otherwise.

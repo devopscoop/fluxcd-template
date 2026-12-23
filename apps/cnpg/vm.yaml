@@ -229,9 +229,10 @@ spec:
         # primary's series went stale because its pod is gone — has no
         # primary. The outer count keeps one series per cluster; `unless`
         # removes every cluster that still has an in_recovery == 0 series.
-        # for: 2m, not 1m: a switchover briefly has two standbys, and an
-        # in-place primary restart (primaryUpdateMethod: restart, the CNPG
-        # default) leaves the cluster primary-less for about a minute.
+        # for: 2m, not 1m: a switchover (primaryUpdateMethod: switchover,
+        # which the Clusters here set) briefly has two standbys. An in-place
+        # primary restart (restart, the CNPG default) leaves the cluster
+        # primary-less for minutes and should page.
         # With vmalert's 1m evaluation interval this pages 2–3 minutes
         # after the primary vanishes, well ahead of the HA rules.
         # It needs at least one instance that answers the collector: a
