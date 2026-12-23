@@ -69,10 +69,6 @@ spec:
   secretName: app-template-db-replication-cert # pragma: allowlist secret — the Secret's name, not a value
   usages:
     - client auth
-  # cert-manager's default lifetime (90d, renewed 30d early) is fine here,
-  # unlike the 1-year app cert below: the CNPG instance manager re-reads
-  # certificates from disk (the cnpg.io/reload label), so renewal needs no
-  # pod restart.
   secretTemplate:
     labels:
       # Make the instances pick up renewed certs without a restart.

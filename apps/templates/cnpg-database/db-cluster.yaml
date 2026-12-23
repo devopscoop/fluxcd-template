@@ -60,16 +60,14 @@ spec:
     startup:
       type: streaming
   # Once every replica is updated, the operator promotes one of them instead
-  # of restarting the primary in place. CNPG's default, restart, shuts the
-  # primary down with no other instance taking writes, so the -rw Service
-  # serves nothing until it is back, several minutes on a large, busy
-  # database. A switchover is a few seconds. This applies to every change
+  # of restarting the primary in place. A restart shuts the primary down
+  # with no other instance taking writes, so the -rw Service serves nothing
+  # until it is back, several minutes on a large, busy database. A
+  # switchover is a few seconds. This applies to every change
   # that recreates the pods, not just a new PostgreSQL image: extension
   # images, resources, affinity and tolerations all do. The price: the
   # operator rejects one change that sets a new imageName and new
   # postgresql.parameters together, so land those in separate commits.
-  # primaryUpdateStrategy stays at its default, unsupervised, so the
-  # operator promotes without waiting for `kubectl cnpg promote`.
   primaryUpdateMethod: switchover
   # A database must not ride Karpenter capacity: consolidation and drift
   # drains force a switchover whenever the bin-packer rearranges nodes (the
@@ -177,12 +175,6 @@ spec:
     #
     # `any`, not `first`: whichever replica answers first satisfies the
     # quorum, so one slow or lagging replica doesn't slow the primary.
-    # dataDurability is left at CNPG's default, `required`, which keeps the
-    # guarantee strict: with both replicas down, writes pause — they hang,
-    # they don't error — until one is back, rather than silently degrading to
-    # async as `preferred` would. Three instances is what makes that
-    # survivable: drains and rolling updates take one replica at a time (the
-    # replica PDB above), and the other keeps acknowledging.
     #
     # failoverQuorum closes the gap sync alone leaves: if the primary and the
     # replica holding the newest commits fail together, a plain sync cluster
@@ -204,8 +196,7 @@ spec:
     parameters:
       # Compress full-page images before they are written to WAL. The first
       # write to a page after each checkpoint copies the whole 8 KiB page
-      # into WAL (full_page_writes defaults on, and should stay on — it is
-      # what makes a torn page recoverable), so on a write-heavy database
+      # into WAL, so on a write-heavy database
       # those page images, not the row data, dominate WAL volume. A fork's
       # production database measured this: ~60 GB of data generating 36-42
       # GiB of WAL a day, which barman's gzip then took to roughly a quarter

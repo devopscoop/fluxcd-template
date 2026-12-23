@@ -25,9 +25,6 @@ spec:
   secretName: app-template-db-developer-alice-cert # pragma: allowlist secret — the Secret's name, not a value
   usages:
     - client auth
-  # cert-manager's default lifetime: 90 days, renewed a month early. The
-  # key sits on a laptop, so a copy ages out within three months; the
-  # developer fetches the renewed files from the Secret.
   issuerRef:
     name: app-template-db-client-ca
 ---
