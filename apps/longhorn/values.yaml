@@ -163,7 +163,12 @@ defaultSettings:
   # -- Setting that allows automatic detaching of manually-attached volumes when a node is cordoned.
   detachManuallyAttachedVolumesWhenCordoned: ~
   # -- Number of seconds that Longhorn waits before reusing existing data on a failed replica instead of creating a new replica of a degraded volume.
-  replicaReplenishmentWaitInterval: ~
+  # 30 days, so a node that is down for a while gets its replicas back instead of
+  # having them replaced. To replace a node that is gone for good, delete its
+  # failed replicas. Each volume's staleReplicaTimeout (48 hours in our
+  # StorageClasses) still discards a failed replica sooner. Keep the quotes:
+  # Helm renders a bare 2592000 as "2.592e+06".
+  replicaReplenishmentWaitInterval: "2592000"
   # -- Maximum number of replicas that can be concurrently rebuilt on each node.
   concurrentReplicaRebuildPerNodeLimit: ~
   # -- Maximum number of volumes that can be concurrently restored on each node using a backup. When the value is "0", restoration of volumes using a backup is disabled.
