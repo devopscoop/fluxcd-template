@@ -259,10 +259,34 @@ config:
         queue_size: 536870912
     # Traces → Tempo (apps/tempo) over OTLP gRPC. The exporter defaults to
     # TLS; in-cluster traffic here is plaintext, so opt out explicitly.
+    #
+    # Tempo is a single replica on a ReadWriteOnce volume, so every move
+    # takes it away for minutes, not seconds: the volume has to detach from
+    # the old node before the new pod can start. Karpenter consolidation
+    # does this routinely. With the exporter defaults (an in-memory queue of
+    # 1000 batches, retried for 5m) spans get dropped during a move and
+    # OtelcolExporterQueueDropping / OtelcolExporterFailing /
+    # OtelcolReceiverRefusing page. Holding more spans in memory isn't the
+    # answer: memory_limiter is process-wide, so a Tempo outage would make
+    # the agents refuse, then drop, log records too.
+    #
+    # So spans wait out a Tempo outage the same way logs wait out a
+    # VictoriaLogs one (otlp_http/victoria-logs above): unlimited retries,
+    # with the queue on the node's disk in file_storage. The queue on disk
+    # doesn't count against memory_limiter; only the batches being sent
+    # (num_consumers, default 10) stay in RAM. Capped at 256MiB per node.
+    # A Tempo outage long enough to fill that still trips
+    # OtelcolExporterQueueDropping, as it should.
     otlp_grpc/tempo:
       endpoint: tempo.tempo.svc.cluster.local:4317
       tls:
         insecure: true
+      retry_on_failure:
+        max_elapsed_time: 0
+      sending_queue:
+        storage: file_storage
+        sizer: bytes
+        queue_size: 268435456
     # Metrics → VictoriaMetrics (apps/victoria-metrics) via Prometheus
     # remote write. Division of labor: vmagent SCRAPES infrastructure and
     # exporter metrics itself; this pipeline only carries metrics that
